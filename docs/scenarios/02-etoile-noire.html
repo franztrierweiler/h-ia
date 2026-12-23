@@ -813,8 +813,8 @@
       p.dans(doudou, FER_DOUDOU); b.dans(doudou, FER_CHIEN); ru.dans(doudou, FER_RUBAN);
     }
 
-    // ---------- Droïde de Jade : robot-chat doré, avec sa plaque « gatitto » ----------
-    const INSCRIPTION = 'gatitto';
+    // ---------- Droïde de Jade : robot-chat doré, avec sa plaque « gatito » ----------
+    const INSCRIPTION = 'gatito';
     const d4 = new THREE.Group(), minou = chat.clone(true);
     d4.position.set(0, 0, 1.2);
     minou.traverse(o => { if (o.material === FER_CHAT) o.material = FER_GATITO; });
