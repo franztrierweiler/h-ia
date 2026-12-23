@@ -879,20 +879,24 @@
       propre.courbe([peau(0.033, -0.048), peau(0.036, -0.06), peau(0.026, -0.069), peau(0.013, -0.066), peau(0, -0.073), peau(-0.013, -0.066), peau(-0.026, -0.069), peau(-0.036, -0.06), peau(-0.033, -0.048)], 0.95, 24);
       const perso = [propre.dans(tete, FER_SIXTINE)];
       // Bouche : léger sourire fermé (k = 0), puis dents serrées (k = 1)
-      // Pour la bouche, les sourcils et les yeux, au-delà de 1 : surprise (2 = complète)
-      const nuance = o => o > 1 ? [0, o - 1] : [o, 0];
+      // Pour la bouche, les sourcils et les yeux, de 1 à 2 : surprise, de 2 à 3 : peur
+      const nuance = o => o > 2 ? [0, 0, o - 2] : o > 1 ? [0, o - 1, 0] : [o, 0, 0];
       visage.bouche = souple(o => {
-        const [k, surpris] = nuance(o), f = new Fil(), large = mix(0.071, 0.074, k), n = 12;
+        const [k, surpris, peur] = nuance(o), f = new Fil(), large = mix(0.071, 0.074, k), n = 12;
         // Chaque ligne : hauteur au centre et aux coins, bouche fermée puis ouverte
         const ligne = (y0, c0, y1, c1, arc = 2, l = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = mix(-1, 1, i / n), a = Math.abs(u) ** arc; return peau(u * large * l, mix(mix(y0, c0, a), mix(y1, c1, a), k)); });
         // Surprise : la bouche s'arrondit en O
         const rond = (l, r, h) => l.map((q, i) => { const a = Math.PI / 2 * (i / n * 2 - 1); return q.lerp(peau(Math.sin(a) * r, -0.143 + Math.cos(a) * h), surpris); });
+        // Peur : bouche entrouverte, coins tirés vers le bas, dents du haut visibles
+        const tord = (l, y, c) => l.map((q, i) => { const u = i / n * 2 - 1; return q.lerp(peau(u * 0.064, mix(y, c, u * u)), peur); });
         const hautExt = rond(ligne(-0.1235, -0.1285, -0.113, -0.126, 2).map((q, i) => (i === n / 2 ? q.add(v3(0, -0.003 * (1 - k), 0)) : q)), 0.041, 0.035), hautInt = rond(ligne(-0.1385, -0.129, -0.124, -0.131, 2.4), 0.03, 0.025), basInt = rond(ligne(-0.1385, -0.129, -0.154, -0.138, 2.4), 0.03, -0.029), basExt = rond(ligne(-0.163, -0.131, -0.168, -0.143, 2.6), 0.041, -0.041);
+        for (const [l, y, c] of [[hautExt, -0.114, -0.142], [hautInt, -0.126, -0.148], [basInt, -0.158, -0.154], [basExt, -0.172, -0.163]]) tord(l, y, c);
+        const dents = tord(ligne(-0.1385, -0.129, -0.139, -0.1345, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), -0.138, -0.15);
         f.ligne(hautExt, 0.9).ligne(hautInt, 1).ligne(basInt, 1).ligne(basExt, 0.9);
         f.ligne([hautExt[0], hautInt[0], basInt[0], basExt[0]], 0.9).ligne([hautExt[n], hautInt[n], basInt[n], basExt[n]], 0.9);
         // Dents
-        f.ligne(ligne(-0.1385, -0.129, -0.139, -0.1345, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), 1);
-        for (let i = 1; i < n; i++) if (i % 2 === 0) f.ligne([hautInt[i], basInt[i].clone().lerp(hautInt[i], surpris)], 0.95);
+        f.ligne(dents, 1);
+        for (let i = 1; i < n; i++) if (i % 2 === 0) f.ligne([hautInt[i], basInt[i].clone().lerp(hautInt[i], surpris).lerp(dents[i], peur)], 0.95);
         // Plis des joues
         for (const s of [-1, 1]) {
           f.ligne([0, 0.33, 0.66, 1].map(u => { const q = mix(0.5, u, k); return peau(s * mix(0.045, 0.108, q ** 0.8) - 0.006 * k * q, mix(-0.055, -0.15 + 0.03 * k, q)); }), 0.8);
@@ -934,10 +938,10 @@
       });
       // Sourcils : ils s'abaissent et se rapprochent avec la concentration
       visage.sourcils = souple(o => {
-        const [k, surpris] = nuance(o), f = new Fil();
+        const [k, surpris, peur] = nuance(o), f = new Fil();
         // Épais, presque droits, effilés vers la tempe
         for (const s of [-1, 1]) {
-          const trait = e => [peau(s * mix(0.032, 0.029, k), mix(0.056, 0.047, k) + 0.03 * surpris + e), peau(s * 0.09, mix(0.075, 0.07, k) + 0.04 * surpris + e * 0.9), peau(s * 0.15, mix(0.064, 0.069, k) + 0.026 * surpris + e * 0.1)];
+          const trait = e => [peau(s * mix(0.032, 0.029, k), mix(0.056, 0.047, k) + 0.03 * surpris + 0.036 * peur + e), peau(s * 0.09, mix(0.075, 0.07, k) + 0.04 * surpris + 0.017 * peur + e * 0.9), peau(s * 0.15, mix(0.064, 0.069, k) + 0.026 * surpris - 0.01 * peur + e * 0.1)];
           for (const e of [0, 0.005, 0.01, 0.015]) f.courbe(trait(e), 1.7);
           f.ligne([trait(0)[0], trait(0.015)[0]], 1.7);
         }
@@ -993,14 +997,14 @@
         tete.add(o, f);
         const x0 = s * 0.087, y0 = 0.025;
         const globe = souple(o => {
-          const [k, surpris] = nuance(o), oeil = new Fil();
+          const [k, surpris, peur] = nuance(o), oeil = new Fil();
           // Paupière haute abaissée vers le nez : regard plissé ; elle coupe l'iris
-          const paupiere = dx => 0.0135 + 0.013 * surpris * (1 - (dx / 0.05) ** 2) + mix(0.05, 0.075, k) * dx - 5.5 * dx * dx - k * 0.0025 * (1 - (dx / 0.05) ** 2);
-          const dessous = dx => (mix(-0.02, -0.016, k) - 0.007 * surpris) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
+          const paupiere = dx => 0.0135 + 0.013 * (surpris + peur) * (1 - (dx / 0.05) ** 2) + (mix(0.05, 0.075, k) - 0.09 * peur) * dx - 5.5 * dx * dx - k * 0.0025 * (1 - (dx / 0.05) ** 2);
+          const dessous = dx => (mix(-0.02, -0.016, k) - 0.007 * surpris - 0.004 * peur) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
           const surOeil = (dx, dy) => peau(x0 + s * dx, y0 + dy);
           for (const e of [0, 0.003]) oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, paupiere(dx) + e); }), 1);
           oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, dessous(dx)); }), 0.8);
-          for (const r of [0.018 - 0.002 * surpris, 0.007 - 0.002 * surpris]) oeil.ligne(cercle(24, a => { const dx = Math.cos(a) * r; return surOeil(dx, Math.max(dessous(dx), Math.min(paupiere(dx), Math.sin(a) * r))); }), 1, true);
+          for (const r of [0.018 - 0.002 * surpris - 0.004 * peur, 0.007 - 0.002 * surpris - 0.003 * peur]) oeil.ligne(cercle(24, a => { const dx = Math.cos(a) * r; return surOeil(dx, Math.max(dessous(dx), Math.min(paupiere(dx), Math.sin(a) * r))); }), 1, true);
           oeil.ligne([surOeil(0.044, paupiere(0.044)), surOeil(0.057, paupiere(0.044) + 0.005)], 0.9); // cils
           oeil.ligne(Array.from({ length: 9 }, (_, i) => { const dx = mix(-0.03, 0.045, i / 8); return surOeil(dx, paupiere(dx) + mix(0.009, 0.005, k)); }), 0.55); // pli de la paupière
           return oeil;
@@ -1848,7 +1852,7 @@
     const TEXTES = [[`Une production FTR-IA\n${LIGNES}`, T.generique[0], T.generique[1], 60, 'FTR-IA'], ['Musique par Daft Cat', T.generique[1], T.generique[2], 40, 'Daft Cat'], ['SIXTINE', T.nom[0], T.r2, 7], ['PAUL', T.nomPaul[0], T.arrivee, 7], ['CAMILLE', T.flanc + 0.3, T.doudou, 7], ["NE M'OUBLIEZ PAS, FRÉROTS", T.parle[0], T.jarrivee, 15, 'FRÉROTS'], ['JADE', T.jade + 0.05, T.jparle[0] - 0.02, 9], ['HOLA, ¿QUÉ TAL?', T.jparle[0], T.duo, 13, '¿QUÉ TAL?'], ['SIXTINE', T.vise + 0.05, T.bouton, 14]];
     const ecranLed = document.getElementById('led'), led = ecranLed.getContext('2d');
     // Afficheur LED classique : capitales de 5 points sur 7, un seul point d'épaisseur (une ligne = 5 bits)
-    const POINTS_HAUT = 7, lettres = new Map(), GLYPHES = Object.fromEntries(`A 0E 11 11 1F 11 11 11|B 1E 11 11 1E 11 11 1E|C 0E 11 10 10 10 11 0E|D 1E 11 11 11 11 11 1E|E 1F 10 10 1E 10 10 1F|F 1F 10 10 1E 10 10 10|G 0E 11 10 17 11 11 0E|H 11 11 11 1F 11 11 11|I 04 04 04 04 04 04 04|J 01 01 01 01 01 11 0E|K 11 12 14 18 14 12 11|L 10 10 10 10 10 10 1F|M 11 1B 15 15 11 11 11|N 11 19 15 13 11 11 11|O 0E 11 11 11 11 11 0E|P 1E 11 11 1E 10 10 10|Q 0E 11 11 11 15 12 0D|R 1E 11 11 1E 14 12 11|S 0F 10 10 0E 01 01 1E|T 1F 04 04 04 04 04 04|U 11 11 11 11 11 11 0E|V 11 11 11 11 11 0A 04|W 11 11 11 15 15 1B 11|X 11 11 0A 04 0A 11 11|Y 11 11 0A 04 04 04 04|Z 1F 01 02 04 08 10 1F|0 0E 11 11 11 11 11 0E|1 04 0C 04 04 04 04 0E|2 0E 11 01 06 08 10 1F|3 1E 01 01 0E 01 01 1E|4 11 11 11 1F 01 01 01|5 1F 10 10 1E 01 01 1E|6 0E 10 10 1E 11 11 0E|7 1F 01 02 04 04 04 04|8 0E 11 11 0E 11 11 0E|9 0E 11 11 0F 01 01 0E|- 00 00 00 0E 00 00 00|' 04 04 00 00 00 00 00|, 00 00 00 00 00 04 08|? 0E 11 01 02 04 00 04|¿ 04 00 04 08 10 11 0E`.split('|').map(g => [g[0], g.slice(2).split(' ').map(h => parseInt(h, 16))]));
+    const POINTS_HAUT = 7, lettres = new Map(), GLYPHES = Object.fromEntries(`A 0E 11 11 1F 11 11 11|B 1E 11 11 1E 11 11 1E|C 0E 11 10 10 10 11 0E|D 1E 11 11 11 11 11 1E|E 1F 10 10 1E 10 10 1F|F 1F 10 10 1E 10 10 10|G 0E 11 10 17 11 11 0E|H 11 11 11 1F 11 11 11|I 04 04 04 04 04 04 04|J 01 01 01 01 01 11 0E|K 11 12 14 18 14 12 11|L 10 10 10 10 10 10 1F|M 11 1B 15 15 11 11 11|N 11 19 15 13 11 11 11|O 0E 11 11 11 11 11 0E|P 1E 11 11 1E 10 10 10|Q 0E 11 11 11 15 12 0D|R 1E 11 11 1E 14 12 11|S 0F 10 10 0E 01 01 1E|T 1F 04 04 04 04 04 04|U 11 11 11 11 11 11 0E|V 11 11 11 11 11 0A 04|W 11 11 11 15 15 1B 11|X 11 11 0A 04 0A 11 11|Y 11 11 0A 04 04 04 04|Z 1F 01 02 04 08 10 1F|0 0E 11 11 11 11 11 0E|1 04 0C 04 04 04 04 0E|2 0E 11 01 06 08 10 1F|3 1E 01 01 0E 01 01 1E|4 11 11 11 1F 01 01 01|5 1F 10 10 1E 01 01 1E|6 0E 10 10 1E 11 11 0E|7 1F 01 02 04 04 04 04|8 0E 11 11 0E 11 11 0E|9 0E 11 11 0F 01 01 0E|- 00 00 00 0E 00 00 00|' 04 04 00 00 00 00 00|, 00 00 00 00 00 04 08|? 0E 11 01 02 04 00 04|! 04 04 04 04 04 00 04|¿ 04 00 04 08 10 11 0E`.split('|').map(g => [g[0], g.slice(2).split(' ').map(h => parseInt(h, 16))]));
     const enPoints = c => {
       if (c.trim() === '') return { l: 3, points: [] };
       if (lettres.has(c)) return lettres.get(c);
@@ -1860,22 +1864,53 @@
       return g;
     };
     const DAMIER = Array.from({ length: 5 * POINTS_HAUT }, (_, i) => [i % 5, Math.floor(i / 5) - POINTS_HAUT]).filter(([x, y]) => (x + y + POINTS_HAUT) % 2 === 0);
+    // Les noms se placent juste sous le visage du pilote, à l'écran
+    const VISAGES = { SIXTINE: tete, PAUL: paul.tete, CAMILLE: camille.tete, JADE: jade.tete };
     function dessineTextes(t) {
       const L = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
       if (ecranLed.width !== Math.round(L * dpr) || ecranLed.height !== Math.round(H * dpr)) { ecranLed.width = Math.round(L * dpr); ecranLed.height = Math.round(H * dpr); }
       led.setTransform(dpr, 0, 0, dpr, 0, 0);
       led.clearRect(0, 0, L, H);
+      // Alarme rouge, tant que le TIE tient Sixtine : bandeau et cadre clignotent ensemble
+      if (t >= T.detresse && t < T.plongeon && !(t >= T.gachette && t < T.surprise)) {
+        const allume = (t - T.detresse) * 13 / (2 * Math.PI) % 1, vif = allume > 0.2 && allume < 0.8, mot = '! ALERTE !', pas = Math.min(Math.max(4, H * 0.0085), L * 0.8 / 60);
+        const l = [...mot].reduce((x, c) => x + enPoints(c).l + 1, -1) * pas, h = POINTS_HAUT * pas, x0 = (L - l) / 2, y0 = Math.max(14, H * 0.045) + h + 3 * pas, m = 3 * pas;
+        led.globalAlpha = vif ? 1 : 0.22;
+        led.fillStyle = 'rgba(0, 0, 0, .9)';
+        led.fillRect(x0 - m, y0 - h - m, l + m * 2, h + m * 2);
+        led.strokeStyle = led.fillStyle = '#ff2b2b';
+        led.shadowColor = 'rgba(255, 30, 30, .9)';
+        led.shadowBlur = pas * 3 * dpr;
+        led.lineWidth = pas * 0.7;
+        led.strokeRect(x0 - m, y0 - h - m, l + m * 2, h + m * 2);
+        led.lineWidth = pas * 1.6;
+        led.strokeRect(pas, pas, L - pas * 2, H - pas * 2);
+        led.beginPath();
+        let col = 0;
+        for (const c of mot) { const g = enPoints(c); for (const [x, y] of g.points) { const X = x0 + (col + x + 0.5) * pas, Y = y0 + (y + 0.5) * pas; led.moveTo(X + pas * 0.42, Y); led.arc(X, Y, pas * 0.42, 0, Math.PI * 2); } col += g.l + 1; }
+        led.fill();
+        led.globalAlpha = 1;
+        led.shadowBlur = 0;
+      }
       for (const [mot, debut, fin, cadence, replique] of TEXTES) {
         if (t < debut || t >= fin) continue;
         // En format portrait, la réplique tient sur deux lignes
         const lignes = mot.split('\n').flatMap(l => (H > L && replique && l.endsWith(' ' + replique) ? [l.slice(0, -replique.length - 1), replique] : [l]));
         const longueur = l => [...l].reduce((x, c) => x + enPoints(c).l + 1, -1);
         const pas = Math.min(Math.max(3.6, H * 0.0066), L * 0.92 / (Math.max(...lignes.map(longueur)) + 3));
-        const ecrits = Math.floor((t - debut) * cadence), yBas = H - Math.max(20, H * (replique ? 0.07 : 0.04));
-        let rang = 0;
+        const ecrits = Math.floor((t - debut) * cadence), yBas = H - Math.max(20, H * 0.07);
+        let rang = 0, sous = null;
+        if (VISAGES[mot]) {
+          camera.updateMatrixWorld();
+          const q = VISAGES[mot].localToWorld(v3(0, -0.29, -0.1)).project(camera), l = longueur(mot) * pas, h = POINTS_HAUT * pas, m = 2 * pas;
+          sous = { x: Math.max(m * 2, Math.min(L - l - m * 2, (q.x + 1) / 2 * L - l / 2)), y: Math.max(h + m * 2, Math.min(H - m * 2, (1 - q.y) / 2 * H + m * 2 + h)) };
+          // Fond sombre : les traits du dessin ne gênent pas la lecture
+          led.fillStyle = 'rgba(0, 0, 0, .82)';
+          led.fillRect(sous.x - m, sous.y - h - m, l + m * 2, h + m * 2);
+        }
         led.beginPath();
         lignes.forEach((ligne, n) => {
-          const x0 = replique ? (L - longueur(ligne) * pas) / 2 : Math.max(16, L * 0.025), y0 = yBas - (lignes.length - 1 - n) * (POINTS_HAUT + 5) * pas;
+          const x0 = sous ? sous.x : (L - longueur(ligne) * pas) / 2, y0 = sous ? sous.y : yBas - (lignes.length - 1 - n) * (POINTS_HAUT + 5) * pas;
           let col = 0;
           // Le curseur en damier précède les lettres, puis disparaît
           for (const c of ligne) {
@@ -2413,7 +2448,7 @@
       gaz.levier.rotation.x = mix(0.5, -0.62, pousse);
       // Visage : concentration croissante, dents serrées
       // Avant l'arrivée de Paul : la surprise, d'un coup
-      const chute = t - T.surprise, effort = enSurprise ? (chute < 0.3 ? 1 - chute / 0.3 : 1 + doux(borne(chute, [0.3, 0.75]))) : doux(borne(t, T.grimace));
+      const chute = t - T.surprise, effort = enSurprise ? (chute < 0.3 ? mix(3, 2.001, chute / 0.3) : 1 + doux(borne(chute, [0.3, 0.75]))) : enDetresse ? 2.001 + 0.93 * doux(borne(t, [T.detresse, T.detresse + 0.3])) + 0.06 * Math.sin(t * 38) * borne(t, [T.detresse + 0.3, T.detresse + 0.5]) : doux(borne(t, T.grimace));
       visage.bouche.pose(enVise ? 0.08 : effort); // au moment de viser, elle garde la bouche fermée
       visage.sourcils.pose(effort);
       for (const o of visage.yeux) o.pose(effort);
@@ -2429,9 +2464,11 @@
         a.needsUpdate = true;
       }
       tete.rotation.set(Math.sin(t * 1.3) * 0.02 - 0.05 - 0.02 * effort + Math.sin(t * 53) * 0.004 * effort, Math.sin(t * 0.9) * 0.06 * (t < T.visage ? 1 : 0.4), 0);
+      // Peur : elle se tasse, tremble et jette un regard derrière elle
+      if (enDetresse) { const u = t - T.detresse; tete.rotation.set(-0.03 + 0.007 * Math.sin(t * 47), 0.42 * doux(borne(u, [0.45, 0.65])) * (1 - doux(borne(u, [1.05, 1.25]))) + 0.008 * Math.sin(t * 39), 0.05 + 0.006 * Math.sin(t * 43)); }
       // Elle recule la tête, cligne deux fois des yeux, puis penche la tête
       if (enSurprise) tete.rotation.set(0.02 + 0.09 * doux(borne(chute, [0.25, 0.45])) - 0.05 * doux(borne(chute, [1.2, 1.7])), 0.03 * Math.sin(chute * 3), 0.1 * doux(borne(chute, [1.3, 1.8])));
-      const cligne = enSurprise ? [0.95, 1.2].some(d => chute > d && chute < d + 0.1) : t % 4.3 > 4.2;
+      const cligne = enDetresse ? false : enSurprise ? [0.95, 1.2].some(d => chute > d && chute < d + 0.1) : t % 4.3 > 4.2;
       for (const s of [-1, 1]) {
         yeux[s].o.visible = !cligne;
         yeux[s].f.visible = cligne;
