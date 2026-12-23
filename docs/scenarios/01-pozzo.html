@@ -60,7 +60,18 @@
       ['vieux', '...', 0.8, 1.8],
       ['vieux', "Putain c'est un robot !", 0.5, 5]
     ];
-    let curseur = 4.6;
+    // Numérotation : trous choisis, puis pour chacun un tour jusqu'à la butée et un retour
+    const TROUS = [5, 3, 7], angleTrou = i => -0.5 + i * 0.52, BUTEE = -0.95;
+    T.versCadran = [T.leve[1] + 0.1, T.leve[1] + 1];
+    let curseur = T.versCadran[1] + 0.1;
+    const CHIFFRES = TROUS.map(i => {
+      const course = angleTrou(i) - BUTEE, debut = curseur;
+      const butee = debut + 0.15 + course / 4.5;
+      curseur = butee + 0.1 + course / 6;
+      return { angle: angleTrou(i), course, debut, butee, fin: curseur };
+    });
+    T.versOreille = [curseur, curseur + 0.9];
+    curseur += 0.6;
     const DIALOGUE = REPLIQUES.map(([qui, texte, silence, duree]) => {
       const debut = curseur += silence;
       return { qui, texte, debut, fin: curseur += duree };
@@ -319,12 +330,16 @@
     cadran.rotation.x = pente;
     telephone.add(cadran);
     pose(new THREE.CylinderGeometry(0.62, 0.66, 0.08, 48), CREME, cadran);
-    pose(new THREE.CylinderGeometry(0.56, 0.58, 0.07, 48), NOIR, cadran, 0, 0.06, 0);
+    const disque = new THREE.Group(); // partie mobile
+    cadran.add(disque);
+    pose(new THREE.CylinderGeometry(0.56, 0.58, 0.07, 48), NOIR, disque, 0, 0.06, 0);
+    const butee = pose(new THREE.BoxGeometry(0.34, 0.05, 0.06), mat('#c8ccd2', 0.25), cadran, Math.cos(BUTEE) * 0.5, 0.13, -Math.sin(BUTEE) * 0.5);
+    butee.rotation.y = BUTEE;
     for (let i = 0; i < 10; i++) {
       const a = -0.5 + i * 0.52;
-      pose(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 20), CREME, cadran, Math.cos(a) * 0.41, 0.095, -Math.sin(a) * 0.41);
+      pose(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 20), CREME, disque, Math.cos(a) * 0.41, 0.095, -Math.sin(a) * 0.41);
     }
-    pose(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), CREME, cadran, 0, 0.1, 0);
+    pose(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), CREME, disque, 0, 0.1, 0);
 
     // Berceau
     for (const x of [-0.72, 0.72]) for (const z of [-0.34, 0.34]) {
@@ -806,6 +821,26 @@
       renderer.render(enfer, camera);
     }
 
+    // Main qui compose : index tendu, orientée vers le cadran
+    const axeZ = v3(0.6, 0.76, -0.1).normalize();
+    const axeY = v3(0, 0.5, 0.85).addScaledVector(axeZ, -v3(0, 0.5, 0.85).dot(axeZ)).normalize();
+    const ROT_CADRAN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(axeY.clone().cross(axeZ), axeY, axeZ));
+
+    // Angle du disque et position du doigt sur le cadran à l'instant t
+    function numerotation(t) {
+      let tour = 0, angle = CHIFFRES[0].angle, hauteurDoigt = 0.25;
+      CHIFFRES.forEach((c, i) => {
+        if (t < c.debut) return;
+        const aller = doux(borne(t, [c.debut + 0.15, c.butee])), retour = doux(borne(t, [c.butee + 0.1, c.fin]));
+        tour = -c.course * (aller - retour);
+        const suivant = CHIFFRES[i + 1]?.angle ?? c.angle;
+        // Pendant le retour du disque, le doigt se lève et rejoint le trou suivant
+        angle = mix(c.angle - c.course * aller, suivant, retour);
+        hauteurDoigt = 0.25 * Math.max(1 - borne(t, [c.debut, c.debut + 0.12]), borne(t, [c.butee, c.butee + 0.12]));
+      });
+      return { tour, angle, hauteurDoigt };
+    }
+
     function dessine(t) {
       renderer.domElement.style.visibility = t >= T.robot[1] ? 'hidden' : '';
       if (t >= T.robot[0]) {
@@ -829,16 +864,33 @@
       main.quaternion.copy(combine.quaternion).multiply(TOUR.setFromAxisAngle(HAUT, Math.PI + mix(-0.35, 0.6, leve)));
       const loin = 1 - approche;
       main.position.add(v3(5.6 * loin, -0.6 * loin + 1.1 * Math.sin(approche * Math.PI) + 0.25 * (1 - prise), -1.2 * loin - 0.1 * (1 - prise)));
-      main.updateMatrixWorld();
-      brasDroit(EPAULE_D, main.localToWorld(POIGNET_LOCAL.clone()), v3(mix(1, -0.5, approche), mix(-0.3, -0.8, approche), mix(-0.6, -0.1, approche)));
 
-      for (const d of doigts) {
-        d[0].rotation.x = -mix(0.05, 0.42, prise);
-        d[1].rotation.x = -mix(0.25, 1.25, prise);
-        d[2].rotation.x = -mix(0.2, 1.05, prise);
-      }
-      pouce[0].rotation.set(-mix(0.5, 1.0, prise), mix(0.95, 0.35, prise), 0, 'YXZ');
+      const compose = doux(borne(t, T.versCadran)) * (1 - doux(borne(t, T.versOreille)));
+      const { tour, angle, hauteurDoigt } = numerotation(t);
+      disque.rotation.y = tour;
+      doigts.forEach((d, i) => {
+        const plie = i ? [0.95, 1.45, 1] : [0.2, 0.3, 0.25];
+        d[0].rotation.x = -mix(mix(0.05, 0.42, prise), plie[0], compose);
+        d[1].rotation.x = -mix(mix(0.25, 1.25, prise), plie[1], compose);
+        d[2].rotation.x = -mix(mix(0.2, 1.05, prise), plie[2], compose);
+      });
+      pouce[0].rotation.set(-mix(0.5, 1.0, prise), mix(0.95, mix(0.35, -0.2, compose), prise), 0, 'YXZ');
       pouce[1].rotation.x = -mix(0.1, 0.35, prise);
+      if (compose > 0) {
+        // Place la main pour que le bout de l'index soit dans le trou
+        const prisePos = main.position.clone(), priseRot = main.quaternion.clone();
+        main.position.set(0, 0, 0);
+        main.quaternion.copy(ROT_CADRAN);
+        main.updateMatrixWorld();
+        const bout = doigts[0][2].localToWorld(v3(0, 0, -0.32));
+        const cible = cadran.localToWorld(v3(Math.cos(angle) * 0.41, 0.12 + hauteurDoigt, -Math.sin(angle) * 0.41));
+        main.position.lerpVectors(prisePos, cible.sub(bout), compose);
+        main.quaternion.slerpQuaternions(priseRot, ROT_CADRAN, compose);
+      }
+      main.updateMatrixWorld();
+      // Il se penche vers le cadran pour l'atteindre
+      brasDroit(EPAULE_D.clone().add(v3(-1, 0.2, 1.4).multiplyScalar(compose)), main.localToWorld(POIGNET_LOCAL.clone()), v3(mix(1, -0.5, approche), mix(-0.3, -0.8, approche), mix(-0.6, -0.1, approche)));
+
 
       // Le vieux : regard fuyant pendant l'hésitation, puis stupeur et poing levé
       const enHesitation = hesite > 0 && hesite < 1;
