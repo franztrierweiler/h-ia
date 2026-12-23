@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>h-ia : animations 3D humoristiques</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; color: #263238; background: #fff; }
+    li { margin: .75rem 0; }
+    a { color: #01579b; }
+  </style>
+</head>
+<body>
+  <h1>Animations 3D humoristiques</h1>
+  <ul id="liste"></ul>
+  <p id="message">Chargement…</p>
+  <script>
+    const message = document.getElementById('message');
+    fetch('scenarios.json', { cache: 'no-cache' })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(scenarios => {
+        for (const { fichier, titre } of scenarios) {
+          const lien = document.createElement('a');
+          lien.href = 'scenarios/' + encodeURIComponent(fichier);
+          lien.textContent = titre;
+          const li = document.createElement('li');
+          li.append(lien);
+          document.getElementById('liste').append(li);
+        }
+        message.textContent = scenarios.length ? '' : 'Aucune animation publiée pour le moment.';
+      })
+      .catch(() => { message.textContent = 'Impossible de charger la liste des animations.'; });
+  </script>
+</body>
+</html>

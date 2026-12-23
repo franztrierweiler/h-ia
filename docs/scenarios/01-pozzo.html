@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pozzo !</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Comic Sans MS", "Chalkboard SE", "Comic Neue", sans-serif; }
+    #scene { position: fixed; inset: 0; margin: auto; overflow: hidden; }
+    canvas { display: block; }
+    #bulle, #bulle svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #texte { position: absolute; box-sizing: border-box; width: max-content; max-width: 15em; padding: .7em 1em; font-weight: 700; line-height: 1.25; text-align: center; color: #1d1d1d; }
+    .telephone #texte { max-width: 19em; font-family: Consolas, "Courier New", monospace; color: #0b3c5d; }
+    #cadre, #queue { fill: #fff; stroke: #1d1d1d; stroke-linejoin: round; }
+    .telephone #cadre, .telephone #queue { fill: #dff3ff; stroke: #0b3c5d; }
+    #rejouer {
+      position: fixed; right: 1rem; bottom: 1rem; padding: .6rem 1.1rem; font: inherit; font-size: 1rem;
+      color: #fff; background: #1d1d1d; border: 0; border-radius: 2rem; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="scene">
+    <div id="bulle">
+      <svg aria-hidden="true"><rect id="cadre"/><path id="queue"/></svg>
+      <div id="texte" role="status"></div>
+    </div>
+  </div>
+  <button id="rejouer" type="button">Rejouer</button>
+
+  <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js" } }</script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    // Repères de temps, en secondes.
+    const T = { approche: [0.9, 2.1], prise: [2.0, 2.6], leve: [2.8, 4.4] };
+
+    // Dialogue : [qui, texte, silence avant la réplique, durée d'affichage]
+    const REPLIQUES = [
+      ['off', "J'appelle Pozzo, y'a une erreur dans les charges", 0, 3],
+      ['vieille', 'Dis-leur que ça va pas !', 3.4, 2.4],
+      ['vieux', "Allô, c'est bien Pozzo ?", 0.4, 2.2],
+      ['vieux', 'On a un problème avec les charges', 0.2, 2.5],
+      ['telephone', 'Bonjour, bienvenue chez Pozzo. Donnez-moi votre nom', 0.5, 3.4],
+      ['vieux', "C'est Monsieur Picon, de Paris", 0.4, 2.4],
+      ['vieux', 'On a un problème avec les charges', 0.2, 2.5],
+      ['telephone', 'Avez-vous un numéro client ?', 0.4, 2.5],
+      ['vieux', "Hein ? C'est Monsieur Picon", 0.5, 2.5],
+      ['telephone', 'Nous vous recherchons...', 0.4, 2.5],
+      ['vieux', '...', 0.8, 1.8],
+      ['vieux', "Putain c'est un robot !", 0.5, 5]
+    ];
+    let curseur = 4.6;
+    const DIALOGUE = REPLIQUES.map(([qui, texte, silence, duree]) => {
+      const debut = curseur += silence;
+      return { qui, texte, debut, fin: curseur += duree };
+    });
+    T.recul = [DIALOGUE[0].fin, DIALOGUE[0].fin + 2.6];
+    T.vieille = [DIALOGUE[1].debut - 1.1, DIALOGUE[1].debut - 0.1];
+    T.hesite = [DIALOGUE.at(-2).debut - 0.6, DIALOGUE.at(-1).debut];
+    T.zoom = [DIALOGUE.at(-1).debut + 0.9, DIALOGUE.at(-1).debut + 2.6];
+    T.robot = [curseur, curseur + 3];
+    T.satanique = [curseur + 1.2, curseur + 1.7];
+    T.fin = T.robot[1]; // puis le noir
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.getElementById('scene').prepend(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#f3c98b');
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 150);
+
+    scene.add(new THREE.HemisphereLight('#fff6e5', '#b07a4a', 1.7));
+    const soleil = new THREE.DirectionalLight('#ffffff', 2.4);
+    soleil.position.set(0, 15, 10);
+    soleil.target.position.set(4, 2, -2);
+    scene.add(soleil.target);
+    soleil.castShadow = true;
+    soleil.shadow.mapSize.set(2048, 2048);
+    soleil.shadow.radius = 5;
+    Object.assign(soleil.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, far: 40 });
+    scene.add(soleil);
+
+    const mat = (color, roughness = 0.4) => new THREE.MeshStandardMaterial({ color, roughness });
+    const ROUGE = mat('#d62828', 0.28), NOIR = mat('#22252b', 0.4), CREME = mat('#fff3dc', 0.5);
+    const PEAU = mat('#f0b48c', 0.65), ONGLE = mat('#ffd9c7', 0.4), MANCHE = mat('#2f6690', 0.85), POIGNET = mat('#ffffff', 0.8);
+    const BOIS = mat('#a9683a', 0.7);
+
+    function pose(geo, materiau, parent, x = 0, y = 0, z = 0) {
+      const m = new THREE.Mesh(geo, materiau);
+      m.position.set(x, y, z);
+      m.castShadow = m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    // Pièce : table, sol, papier peint rayé, tableau
+    pose(new THREE.BoxGeometry(18, 0.4, 6), BOIS, scene, 4, -0.2, 0.6);
+    for (const x of [-4.4, 12.4]) for (const z of [-1.8, 3]) pose(new THREE.BoxGeometry(0.5, 5, 0.5), BOIS, scene, x, -2.8, z);
+    pose(new THREE.BoxGeometry(120, 0.4, 60), mat('#8a5a44', 0.9), scene, 0, -5.4, 0);
+    const toile = document.createElement('canvas');
+    toile.width = toile.height = 64;
+    const c2d = toile.getContext('2d');
+    c2d.fillStyle = '#f0cf96'; c2d.fillRect(0, 0, 64, 64);
+    c2d.fillStyle = '#e6bd7c'; c2d.fillRect(0, 0, 26, 64);
+    const rayures = new THREE.CanvasTexture(toile);
+    rayures.colorSpace = THREE.SRGBColorSpace;
+    rayures.wrapS = rayures.wrapT = THREE.RepeatWrapping;
+    rayures.repeat.set(60, 1);
+    const mur = pose(new THREE.PlaneGeometry(120, 60), new THREE.MeshStandardMaterial({ map: rayures, roughness: 1 }), scene, 0, 20, -8);
+    mur.castShadow = false;
+    pose(new THREE.BoxGeometry(4, 3, 0.2), mat('#7a4a22'), scene, -1.5, 6.6, -7.9);
+    pose(new THREE.BoxGeometry(3.4, 2.4, 0.1), mat('#9fd3e8', 0.9), scene, -1.5, 6.6, -7.78);
+    pose(new THREE.BoxGeometry(3.4, 0.9, 0.1), mat('#7fae5a', 0.9), scene, -1.5, 5.85, -7.74);
+    pose(new THREE.CircleGeometry(0.32, 24), mat('#ffd34d', 0.9), scene, -0.6, 7.2, -7.7);
+
+    // Corps du téléphone : profil latéral extrudé sur la largeur
+    const telephone = new THREE.Group();
+    scene.add(telephone);
+    const LARGEUR = 2.1, BISEAU = 0.12;
+    const profil = new THREE.Shape([[-1.25, 0.14], [1.35, 0.14], [1.35, 0.35], [0.4, 1.2], [-0.95, 1.2], [-1.25, 0.6]]
+      .map(([z, y]) => new THREE.Vector2(-z, y)));
+    const corpsGeo = new THREE.ExtrudeGeometry(profil, { depth: LARGEUR, bevelSize: BISEAU, bevelThickness: BISEAU, bevelSegments: 6 });
+    corpsGeo.translate(0, 0, -LARGEUR / 2);
+    corpsGeo.rotateY(Math.PI / 2);
+    pose(corpsGeo, ROUGE, telephone);
+
+    // Cadran rotatif, posé sur la face inclinée
+    const cadran = new THREE.Group();
+    const pente = Math.atan2(0.85, 0.95);
+    cadran.position.set(0, 0.775 + 0.13 * Math.cos(pente), 0.875 + 0.13 * Math.sin(pente));
+    cadran.rotation.x = pente;
+    telephone.add(cadran);
+    pose(new THREE.CylinderGeometry(0.62, 0.66, 0.08, 48), CREME, cadran);
+    pose(new THREE.CylinderGeometry(0.56, 0.58, 0.07, 48), NOIR, cadran, 0, 0.06, 0);
+    for (let i = 0; i < 10; i++) {
+      const a = -0.5 + i * 0.52;
+      pose(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 20), CREME, cadran, Math.cos(a) * 0.41, 0.095, -Math.sin(a) * 0.41);
+    }
+    pose(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 32), CREME, cadran, 0, 0.1, 0);
+
+    // Berceau
+    for (const x of [-0.72, 0.72]) for (const z of [-0.34, 0.34]) {
+      pose(new THREE.CapsuleGeometry(0.09, 0.42, 6, 14), NOIR, telephone, x, 1.5, z - 0.25);
+    }
+
+    // Combiné : la barre suit l'axe X, l'origine est au centre de la poignée
+    const REPOS = new THREE.Vector3(0, 1.98, -0.25);
+    const combine = new THREE.Group();
+    scene.add(combine);
+    const arc = new THREE.CatmullRomCurve3([[-1.4, -0.12, 0], [-0.8, 0.02, 0], [0, 0.06, 0], [0.8, 0.02, 0], [1.4, -0.12, 0]].map(p => new THREE.Vector3(...p)));
+    pose(new THREE.TubeGeometry(arc, 48, 0.23, 20), ROUGE, combine);
+    for (const x of [-1.4, 1.4]) {
+      pose(new THREE.SphereGeometry(0.4, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), ROUGE, combine, x, -0.24, 0);
+      pose(new THREE.CylinderGeometry(0.4, 0.44, 0.2, 32), ROUGE, combine, x, -0.33, 0);
+      pose(new THREE.CylinderGeometry(0.38, 0.36, 0.06, 32), NOIR, combine, x, -0.45, 0);
+    }
+
+    // Main, modelée autour de la poignée (même origine que le combiné)
+    const main = new THREE.Group();
+    scene.add(main);
+    const rect = (l, h, r) => {
+      const s = new THREE.Shape(), x = l / 2, y = h / 2;
+      s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r);
+      s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y);
+      s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
+      return s;
+    };
+    const paumeGeo = new THREE.ExtrudeGeometry(rect(0.86, 0.8, 0.22), { depth: 0.1, bevelSize: 0.09, bevelThickness: 0.1, bevelSegments: 8, curveSegments: 12 });
+    paumeGeo.translate(0, 0, -0.05);
+    paumeGeo.rotateX(-Math.PI / 2);
+    const paume = pose(paumeGeo, PEAU, main, 0.02, 0.56, 0.58);
+    paume.rotation.x = -0.22;
+
+    function doigt(x, y, z, rayon, longueurs) {
+      const articulations = [];
+      let parent = main;
+      longueurs.forEach((l, i) => {
+        const g = new THREE.Group();
+        if (i === 0) g.position.set(x, y, z); else g.position.z = -longueurs[i - 1];
+        parent.add(g);
+        const r = rayon * (1 - i * 0.06);
+        const phalange = pose(new THREE.CapsuleGeometry(r, l, 8, 16), PEAU, g, 0, 0, -l / 2);
+        phalange.rotation.x = Math.PI / 2;
+        if (i === longueurs.length - 1) {
+          const ongle = pose(new THREE.SphereGeometry(r * 0.72, 16, 12), ONGLE, g, 0, r * 0.62, -l);
+          ongle.scale.set(1, 0.55, 1.25);
+        }
+        articulations.push(g);
+        parent = g;
+      });
+      return articulations;
+    }
+    const doigts = [
+      doigt(-0.37, 0.5, 0.2, 0.13, [0.42, 0.34, 0.22]),
+      doigt(-0.11, 0.53, 0.18, 0.135, [0.46, 0.36, 0.24]),
+      doigt(0.15, 0.52, 0.2, 0.13, [0.43, 0.34, 0.22]),
+      doigt(0.4, 0.48, 0.24, 0.115, [0.36, 0.28, 0.18])
+    ];
+    const pouce = doigt(-0.42, 0.5, 0.78, 0.15, [0.42, 0.3]);
+
+    const POIGNET_LOCAL = new THREE.Vector3(0.05, 0.66, 0.98);
+
+    // Bras à deux segments : le coude est calculé d'après l'épaule et le poignet.
+    const HAUT = new THREE.Vector3(0, 1, 0);
+    function creeBras(parent, longueur, r, tissu, bord) {
+      const haut = new THREE.Group(), avant = new THREE.Group();
+      parent.add(haut, avant);
+      pose(new THREE.CylinderGeometry(r, r * 1.25, longueur, 28), tissu, haut, 0, longueur / 2, 0);
+      pose(new THREE.SphereGeometry(r * 1.3, 28, 20), tissu, haut);
+      pose(new THREE.SphereGeometry(r, 28, 20), tissu, haut, 0, longueur, 0);
+      pose(new THREE.CapsuleGeometry(r * 0.52, r * 0.9, 8, 24), PEAU, avant, 0, r * 0.4, 0);
+      pose(new THREE.CylinderGeometry(r * 0.78, r * 0.74, r * 0.45, 28), bord, avant, 0, r * 1.1, 0);
+      pose(new THREE.CylinderGeometry(r, r * 0.86, longueur - r * 1.3, 28), tissu, avant, 0, (longueur + r * 1.3) / 2, 0);
+      return (epaule, poignet, pole) => {
+        const axe = poignet.clone().sub(epaule);
+        const d = Math.min(axe.length(), longueur * 2 - 0.01);
+        axe.normalize();
+        const cote = pole.clone().addScaledVector(axe, -pole.dot(axe)).normalize();
+        const coude = epaule.clone().addScaledVector(axe, d / 2).addScaledVector(cote, Math.sqrt(longueur ** 2 - (d / 2) ** 2));
+        haut.position.copy(epaule);
+        haut.quaternion.setFromUnitVectors(HAUT, coude.clone().sub(epaule).normalize());
+        avant.position.copy(poignet);
+        avant.quaternion.setFromUnitVectors(HAUT, coude.clone().sub(poignet).normalize());
+      };
+    }
+
+    // Tête tournée vers +Z ; renvoie les parties animées
+    const BLANC = mat('#ffffff', 0.3), GRIS = mat('#d9d9de', 0.9), RIDE = mat('#c98762', 0.8), BOUCHE = mat('#5b1420', 0.7);
+    function creeTete(parent, { rx, ry, sourcils, levres, nez }) {
+      const g = new THREE.Group();
+      parent.add(g);
+      const surface = (x, y) => rx * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - (y / ry) ** 2));
+      pose(new THREE.SphereGeometry(1, 48, 36), PEAU, g).scale.set(rx, ry, rx);
+      const nezM = pose(new THREE.SphereGeometry(nez, 28, 20), mat('#e59a78', 0.6), g, 0, -0.12, rx + nez * 0.35);
+      nezM.scale.set(0.85, 1.25, 1.1);
+      const pupilles = [], paupieres = [], brows = [];
+      for (const c of [-1, 1]) {
+        const x = c * 0.44, y = 0.3, z = surface(x, y);
+        pose(new THREE.SphereGeometry(0.27, 28, 20), BLANC, g, x, y, z - 0.06);
+        pupilles.push(pose(new THREE.SphereGeometry(0.1, 20, 14), NOIR, g, x, y - 0.04, z + 0.15));
+        paupieres.push(pose(new THREE.SphereGeometry(0.3, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), PEAU, g, x, y, z - 0.06));
+        const b = pose(new THREE.CapsuleGeometry(sourcils.r, 0.42, 8, 14), sourcils.mat, g, x, y + 0.42, surface(x, y + 0.42) + 0.12);
+        brows.push(b);
+        const pli = pose(new THREE.TorusGeometry(0.3, 0.022, 8, 20, 1.5), RIDE, g, c * 0.42, -0.62, surface(0.62, -0.62) + 0.1);
+        pli.rotation.z = c > 0 ? -0.2 : Math.PI - 1.3;
+        pose(new THREE.SphereGeometry(0.27, 20, 16), PEAU, g, c * rx, 0.05, 0).scale.set(0.5, 1.2, 0.9);
+      }
+      for (const y of [0.98, 1.12]) if (sourcils.rides) {
+        const r = pose(new THREE.CapsuleGeometry(0.018, 0.7, 4, 8), RIDE, g, 0, y - 0.12, surface(0, y - 0.12) + 0.01);
+        r.rotation.z = Math.PI / 2;
+      }
+      const moue = pose(new THREE.TorusGeometry(0.3, 0.05, 10, 24, Math.PI), levres, g, 0, -1.0, surface(0, -0.9) + 0.03);
+      moue.scale.y = 0.6;
+      const ouverte = pose(new THREE.SphereGeometry(0.3, 28, 20), BOUCHE, g, 0, -0.93, surface(0, -0.93) - 0.02);
+      return {
+        g,
+        // parle : ouverture de la bouche ; surprise : 0 aigri, 1 stupéfait ; regard : -1 à 1
+        anime(parle, surprise, regard) {
+          ouverte.visible = parle > 0.02;
+          moue.visible = !ouverte.visible;
+          ouverte.scale.set(1, 0.15 + parle, 0.45);
+          for (const i of [0, 1]) {
+            const c = i ? 1 : -1;
+            pupilles[i].position.x = c * 0.44 + regard * 0.12;
+            paupieres[i].rotation.x = THREE.MathUtils.lerp(0.35, -0.9, surprise);
+            brows[i].position.y = 0.3 + THREE.MathUtils.lerp(0.32, 0.62, surprise);
+            brows[i].rotation.z = Math.PI / 2 + c * THREE.MathUtils.lerp(0.42, -0.25, surprise);
+          }
+        }
+      };
+    }
+
+    // Le vieux, assis derrière la table
+    const vieux = new THREE.Group();
+    scene.add(vieux);
+    const X = 6.1;
+    const DOSSIER = mat('#6b3f22', 0.7), GRIS_FONCE = mat('#4a4f57', 0.9);
+    pose(new THREE.BoxGeometry(4.2, 0.7, 0.35), DOSSIER, vieux, X, 3.6, -5.3);
+    for (const x of [-1.9, 1.9]) pose(new THREE.CylinderGeometry(0.2, 0.2, 9.4, 16), DOSSIER, vieux, X + x, -0.6, -5.3);
+    pose(new THREE.CapsuleGeometry(1.55, 3.4, 12, 36), MANCHE, vieux, X, 0.6, -3.7).scale.set(1.12, 1, 0.85);
+    pose(new THREE.BoxGeometry(4.2, 0.35, 3.2), DOSSIER, vieux, X, -2.5, -3.9);
+    for (const c of [-1, 1]) {
+      const cuisse = pose(new THREE.CapsuleGeometry(0.62, 1.8, 8, 24), GRIS_FONCE, vieux, X + c * 0.8, -1.75, -2.6);
+      cuisse.rotation.x = Math.PI / 2;
+      pose(new THREE.CapsuleGeometry(0.5, 2.4, 8, 24), GRIS_FONCE, vieux, X + c * 0.8, -3.3, -1.5);
+      pose(new THREE.SphereGeometry(0.55, 24, 16), NOIR, vieux, X + c * 0.8, -5, -1.1).scale.set(0.9, 0.55, 1.5);
+    }
+    const plastron = pose(new THREE.SphereGeometry(0.75, 28, 20), POIGNET, vieux, X, 2.75, -2.86);
+    plastron.scale.set(0.75, 1.3, 0.5);
+    pose(new THREE.CylinderGeometry(0.55, 0.7, 1.4, 28), PEAU, vieux, X, 4.1, -3.6);
+    for (const c of [-1, 1]) {
+      const noeud = pose(new THREE.ConeGeometry(0.27, 0.5, 20), ROUGE, vieux, X + c * 0.24, 3.62, -2.62);
+      noeud.rotation.z = c * Math.PI / 2;
+    }
+    const teteVieux = creeTete(vieux, { rx: 1.25, ry: 1.5, nez: 0.4, levres: RIDE, sourcils: { r: 0.12, mat: GRIS, rides: true } });
+    teteVieux.g.position.set(X, 5.9, -3.3);
+    for (const c of [-1, 1]) {
+      for (const [y, z, r] of [[0.45, -0.35, 0.42], [0.1, -0.6, 0.45], [-0.3, -0.65, 0.36]]) pose(new THREE.SphereGeometry(r, 20, 16), GRIS, teteVieux.g, c * 1.0, y, z);
+      const moustache = pose(new THREE.CapsuleGeometry(0.13, 0.38, 8, 14), GRIS, teteVieux.g, c * 0.25, -0.6, 1.24);
+      moustache.rotation.z = Math.PI / 2 - c * 0.35;
+    }
+    const beret = pose(new THREE.SphereGeometry(1.35, 40, 24), NOIR, teteVieux.g, -0.12, 1.22, -0.1);
+    beret.scale.y = 0.34; beret.rotation.z = 0.12;
+    pose(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 10), NOIR, teteVieux.g, -0.17, 1.75, -0.1);
+
+    const brasDroit = creeBras(scene, 2.75, 0.62, MANCHE, POIGNET);
+    const EPAULE_D = new THREE.Vector3(X - 1.65, 2.75, -3.6);
+    const brasGauche = creeBras(vieux, 2.4, 0.62, MANCHE, POIGNET);
+    const EPAULE_G = new THREE.Vector3(X + 1.65, 2.75, -3.6);
+    const poing = pose(new THREE.SphereGeometry(0.5, 28, 20), PEAU, vieux);
+    poing.scale.set(1, 0.75, 1.1);
+
+    // La vieille, debout ; le groupe pivote aux pieds pour se pencher
+    const vieille = new THREE.Group();
+    scene.add(vieille);
+    const ROBE = mat('#7b4b94', 0.85), CHEVEUX = mat('#c9c5d3', 0.9), DORE = mat('#d4a017', 0.3);
+    pose(new THREE.CylinderGeometry(1.15, 2.1, 9.4, 40), ROBE, vieille, 0, 4.7, 0).scale.z = 0.8;
+    pose(new THREE.SphereGeometry(1.5, 36, 24), ROBE, vieille, 0, 8.6, 0).scale.set(1, 0.85, 0.85);
+    pose(new THREE.CylinderGeometry(0.42, 0.6, 1.3, 24), PEAU, vieille, 0, 10.1, 0.1);
+    for (let i = 0; i < 15; i++) {
+      const a = i / 15 * Math.PI * 2;
+      pose(new THREE.SphereGeometry(0.13, 16, 12), BLANC, vieille, Math.cos(a) * 0.72, 9.75 - Math.sin(a) * 0.16, 0.2 + Math.sin(a) * 0.72);
+    }
+    const teteVieille = creeTete(vieille, { rx: 1.12, ry: 1.42, nez: 0.3, levres: mat('#b3123a', 0.4), sourcils: { r: 0.05, mat: NOIR, rides: true } });
+    teteVieille.g.position.set(0, 11.7, 0.3);
+    pose(new THREE.SphereGeometry(1.24, 40, 28), CHEVEUX, teteVieille.g, 0, 0.42, -0.36).scale.set(1.02, 1.05, 0.95);
+    pose(new THREE.SphereGeometry(0.62, 28, 20), CHEVEUX, teteVieille.g, 0, 1.85, -0.35);
+    for (const c of [-1, 1]) {
+      pose(new THREE.TorusGeometry(0.36, 0.045, 10, 32), DORE, teteVieille.g, c * 0.44, 0.28, 1.27);
+      pose(new THREE.SphereGeometry(0.12, 16, 12), DORE, teteVieille.g, c * 1.2, -0.35, 0.05);
+    }
+    pose(new THREE.CapsuleGeometry(0.04, 0.12, 6, 10), DORE, teteVieille.g, 0, 0.3, 1.29).rotation.z = Math.PI / 2;
+    const brasIndex = creeBras(vieille, 2.1, 0.45, ROBE, BLANC);
+    const brasHanche = creeBras(vieille, 2.1, 0.45, ROBE, BLANC);
+    brasHanche(new THREE.Vector3(1.25, 8.7, 0), new THREE.Vector3(1.75, 5.9, 0.9), new THREE.Vector3(1, 0, -0.2));
+    pose(new THREE.SphereGeometry(0.4, 24, 18), PEAU, vieille, 1.6, 5.7, 1.0);
+    const index = new THREE.Group();
+    vieille.add(index);
+    pose(new THREE.SphereGeometry(0.4, 24, 18), PEAU, index).scale.set(1, 0.85, 0.85);
+    pose(new THREE.CapsuleGeometry(0.11, 0.6, 8, 14), PEAU, index, -0.55, 0.05, 0).rotation.z = Math.PI / 2;
+
+    // Cordon spiralé entre le corps et le combiné
+    class Spirale extends THREE.Curve {
+      constructor(axe, tours, rayon) { super(); Object.assign(this, { axe, tours, rayon }); }
+      getPoint(t, p = new THREE.Vector3()) {
+        const tan = this.axe.getTangent(t);
+        const n = new THREE.Vector3(0.1, 0.15, 1).cross(tan).normalize();
+        const b = tan.clone().cross(n);
+        const a = t * this.tours * Math.PI * 2, r = this.rayon * Math.min(1, t * 20, (1 - t) * 20);
+        return p.copy(this.axe.getPoint(t)).addScaledVector(n, Math.cos(a) * r).addScaledVector(b, Math.sin(a) * r);
+      }
+      getPointAt(t, p) { return this.getPoint(t, p); }
+      getTangentAt(t, p) { return this.getTangent(t, p); }
+    }
+    const cordon = pose(new THREE.BufferGeometry(), NOIR, scene);
+    cordon.frustumCulled = false;
+    const DEPART = new THREE.Vector3(-1.12, 0.35, -0.3);
+    function majCordon() {
+      const fin = combine.localToWorld(new THREE.Vector3(-1.4, -0.46, 0));
+      const mou = Math.max(0, 1 - (fin.y - 1.5) / 1.5), haut = 1 - mou;
+      const axe = new THREE.CubicBezierCurve3(DEPART,
+        new THREE.Vector3(-2.1 - 0.5 * mou, 2.2 * haut, 0.2 + 0.4 * mou),
+        new THREE.Vector3(fin.x - 0.7 * mou - 1.2 * haut, fin.y - 1.4, fin.z + 0.5), fin);
+      cordon.geometry.dispose();
+      cordon.geometry = new THREE.TubeGeometry(new Spirale(axe, 30, 0.085), 420, 0.028, 6);
+    }
+
+    const borne = (t, [a, b]) => THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
+    const doux = x => x * x * (3 - 2 * x);
+    const rebond = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
+    const mix = THREE.MathUtils.lerp;
+    const v3 = (...a) => new THREE.Vector3(...a);
+    const ROT_REPOS = new THREE.Quaternion();
+    const ROT_OREILLE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, Math.PI / 2, 'XYZ'));
+    const OREILLE = v3(X - 1.9, 4.85, -2.6);
+    const TOUR = new THREE.Quaternion();
+    const bulle = document.getElementById('bulle'), texte = document.getElementById('texte');
+    const cadre = document.getElementById('cadre'), queue = document.getElementById('queue');
+
+    // Plans de caméra : position et point visé
+    const PLANS = {
+      serre: [v3(2.7, 3.9, 7.4), v3(0.1, 1.35, 0)],
+      large: [v3(3.6, 6.4, 19), v3(4.9, 4.7, -2)],
+      final: [v3(5.2, 7.9, 9), v3(5.9, 7.5, -3)]
+    };
+    let largeur = 1, hauteur = 1, kSerre = 1, kLarge = 1;
+
+    function ecran(p) {
+      const q = p.clone().project(camera);
+      return [(q.x + 1) / 2 * largeur, (1 - q.y) / 2 * hauteur];
+    }
+
+    function dessineBulle(t, zoom) {
+      const r = DIALOGUE.find(d => t >= d.debut && (t < d.fin || d === DIALOGUE.at(-1)));
+      bulle.style.display = r ? '' : 'none';
+      if (!r) return;
+      if (texte.textContent !== r.texte) texte.textContent = r.texte;
+      bulle.className = r.qui;
+
+      const base = Math.min(Math.max(17, largeur * 0.03), 38);
+      // Zoom final : la phrase grossit jusqu'à occuper la largeur de l'écran
+      texte.style.maxWidth = r === DIALOGUE.at(-1) && largeur < hauteur ? '9em' : '';
+      texte.style.fontSize = base + 'px';
+      const corps = mix(base, base * largeur * 0.92 / texte.offsetWidth, zoom);
+      texte.style.fontSize = corps + 'px';
+      const l = texte.offsetWidth, h = texte.offsetHeight, bord = corps * 0.14;
+
+      let pointe, bas;
+      if (r.qui === 'vieille') { pointe = teteVieille.g.localToWorld(v3(0.75, 1.75, 0)); bas = v3(11.6, 9.7, -3); }
+      else if (r.qui === 'telephone') { pointe = combine.localToWorld(v3(1.4, 0.2, 0)); bas = v3(-0.4, 8.4, -3); }
+      else { pointe = teteVieux.g.localToWorld(v3(-0.35, 1.75, 0)); bas = v3(4.6, 9, -3); }
+      const [px, py] = ecran(pointe);
+      let [cx, cy] = ecran(bas);
+      cy -= h / 2;
+      if (r.qui === 'off') { cx = largeur * 0.4; cy = hauteur * 0.2; }
+      const marge = 14;
+      cx = THREE.MathUtils.clamp(mix(cx, largeur / 2, zoom), l / 2 + marge, Math.max(l / 2 + marge, largeur - l / 2 - marge));
+      cy = THREE.MathUtils.clamp(mix(cy, hauteur * 0.27, zoom), h / 2 + marge, hauteur - h / 2 - marge);
+
+      texte.style.left = cx - l / 2 + 'px';
+      texte.style.top = cy - h / 2 + 'px';
+      const attr = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); };
+      attr(cadre, { x: cx - l / 2, y: cy - h / 2, width: l, height: h, rx: r.qui === 'telephone' ? corps * 0.3 : Math.min(h / 2, corps * 1.4), 'stroke-width': bord });
+      // Base de la queue : sur le bord de la bulle le plus proche de celui qui parle
+      const e = corps * 0.45;
+      let a, b;
+      if (Math.abs(py - cy) / h > Math.abs(px - cx) / l) {
+        const s = Math.sign(py - cy), x = THREE.MathUtils.clamp(px, cx - l * 0.28, cx + l * 0.28), y = cy + s * (h / 2 - bord * 0.6);
+        a = [x - e, y]; b = [x + e, y];
+      } else {
+        const x = cx + Math.sign(px - cx) * (l / 2 - bord * 0.6);
+        a = [x, cy - e * 0.7]; b = [x, cy + e * 0.7];
+      }
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      attr(queue, { d: `M${a}L${[px, py]}L${b}`, 'stroke-width': bord });
+      bulle.style.transformOrigin = `${mx}px ${my}px`;
+      bulle.style.transform = `scale(${rebond(borne(t, [r.debut, r.debut + 0.3]))})`;
+    }
+
+    // Scène finale : le robot, dans un décor à part
+    const enfer = new THREE.Scene();
+    enfer.background = new THREE.Color();
+    const FOND_GAI = new THREE.Color('#ffd166'), FOND_ENFER = new THREE.Color('#240303');
+    const ambiance = new THREE.HemisphereLight('#ffffff', '#8899aa', 1.6);
+    const face = new THREE.DirectionalLight('#ffffff', 2.4);
+    face.position.set(-4, 8, 9);
+    face.castShadow = true;
+    face.shadow.mapSize.set(2048, 2048);
+    Object.assign(face.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+    const braise = new THREE.PointLight('#ff2a00', 0, 0, 1.2);
+    braise.position.set(0, -3, 6);
+    enfer.add(ambiance, face, braise);
+
+    const robot = new THREE.Group();
+    enfer.add(robot);
+    const TOLE = mat('#8fd3f0', 0.35), TORSE = mat('#3fa7d6', 0.35), JAUNE = mat('#ffca28', 0.4);
+    const bloc = (l, h, p, r) => {
+      const g = new THREE.ExtrudeGeometry(rect(l - 0.3, h - 0.3, r), { depth: p - 0.3, bevelSize: 0.15, bevelThickness: 0.15, bevelSegments: 6, curveSegments: 12 });
+      return g.translate(0, 0, -(p - 0.3) / 2);
+    };
+    pose(bloc(4.4, 3.8, 2.2, 0.4), TORSE, robot, 0, -0.4, 0);
+    pose(new THREE.CylinderGeometry(0.5, 0.6, 0.8, 28), NOIR, robot, 0, 1.7, 0);
+
+    // Inscription du poitrail
+    const plaque = document.createElement('canvas');
+    plaque.width = 1024; plaque.height = 640;
+    const cp = plaque.getContext('2d');
+    cp.fillStyle = '#fff3dc'; cp.fillRect(0, 0, 1024, 640);
+    cp.strokeStyle = '#d62828'; cp.lineWidth = 28; cp.strokeRect(30, 30, 964, 580);
+    cp.fillStyle = '#1d1d1d'; cp.textAlign = 'center'; cp.textBaseline = 'middle';
+    cp.font = '900 250px "Arial Black", Arial, sans-serif'; cp.fillText('Pozzo', 512, 225, 880);
+    cp.font = '900 170px "Arial Black", Arial, sans-serif'; cp.fillText('le robot !', 512, 455, 880);
+    const inscription = new THREE.CanvasTexture(plaque);
+    inscription.colorSpace = THREE.SRGBColorSpace;
+    inscription.anisotropy = 8;
+    pose(new THREE.PlaneGeometry(3.52, 2.2), new THREE.MeshStandardMaterial({ map: inscription, roughness: 0.6 }), robot, 0, -0.3, 1.12);
+
+    const teteRobot = new THREE.Group();
+    teteRobot.position.set(0, 3.5, 0);
+    robot.add(teteRobot);
+    pose(bloc(4, 3, 2.4, 0.6), TOLE, teteRobot);
+    for (const c of [-1, 1]) pose(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 28), JAUNE, teteRobot, c * 2.1, 0, 0).rotation.z = Math.PI / 2;
+    pose(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 12), NOIR, teteRobot, 0, 1.8, 0);
+    pose(new THREE.SphereGeometry(0.24, 24, 18), ROUGE, teteRobot, 0, 2.3, 0);
+
+    const LUEUR = new THREE.MeshBasicMaterial({ color: '#ff1500' });
+    const yeuxGais = [], yeuxRouges = [], cornes = [];
+    for (const c of [-1, 1]) {
+      yeuxGais.push(pose(new THREE.TorusGeometry(0.4, 0.09, 12, 28, Math.PI), NOIR, teteRobot, c * 0.9, 0.35, 1.22));
+      // Œil satanique : demi-disque dont le bord droit penche vers le nez
+      const oeil = pose(new THREE.CircleGeometry(0.52, 32, Math.PI, Math.PI), LUEUR, teteRobot, c * 0.9, 0.62, 1.23);
+      oeil.rotation.z = c * 0.42;
+      const barre = pose(new THREE.CapsuleGeometry(0.11, 1.1, 8, 14), NOIR, oeil, 0, 0.08, 0.06);
+      barre.rotation.z = Math.PI / 2;
+      pose(new THREE.CircleGeometry(0.1, 20), NOIR, oeil, -c * 0.1, -0.2, 0.02);
+      yeuxRouges.push(oeil);
+      const corne = new THREE.Group();
+      corne.position.set(c * 1.25, 1.4, 0);
+      corne.rotation.z = -c * 0.3;
+      teteRobot.add(corne);
+      pose(new THREE.ConeGeometry(0.36, 1.3, 28), ROUGE, corne, 0, 0.6, 0);
+      cornes.push(corne);
+    }
+    const gueule = new THREE.Group();
+    gueule.position.set(0, -0.3, 1.21);
+    teteRobot.add(gueule);
+    const contour = new THREE.Shape();
+    contour.moveTo(-1.3, 0.1); contour.quadraticCurveTo(0, -0.25, 1.3, 0.1); contour.quadraticCurveTo(0.95, -1, 0, -1); contour.quadraticCurveTo(-0.95, -1, -1.3, 0.1);
+    pose(new THREE.ShapeGeometry(contour, 24), BOUCHE, gueule);
+    const dentsPlates = new THREE.Shape(), crocs = new THREE.Shape();
+    const haut = x => 0.1 - 0.175 * (1 - (x / 1.3) ** 2);
+    const N = 8, xd = i => -1.12 + i * 2.24 / N;
+    for (const forme of [dentsPlates, crocs]) {
+      forme.moveTo(xd(0), haut(xd(0)));
+      for (let i = 1; i <= N; i++) forme.lineTo(xd(i), haut(xd(i)));
+    }
+    for (let i = N; i >= 0; i--) dentsPlates.lineTo(xd(i) * 0.95, haut(xd(i)) - 0.2);
+    for (let i = N; i > 0; i--) { crocs.lineTo((xd(i) + xd(i - 1)) / 2, haut(xd(i - 0.5)) - 0.42); crocs.lineTo(xd(i - 1), haut(xd(i - 1)) - 0.02); }
+    const dents = pose(new THREE.ShapeGeometry(dentsPlates), BLANC, gueule, 0, 0, 0.02);
+    const dentsPointues = pose(new THREE.ShapeGeometry(crocs), BLANC, gueule, 0, 0, 0.02);
+
+    // Bras : l'un tient le combiné, l'autre se tient les côtes
+    const tuyau = (parent, ...pts) => pose(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 40, 0.24, 16), NOIR, parent);
+    const brasTelephone = new THREE.Group();
+    brasTelephone.position.set(2.2, 0.8, 0);
+    robot.add(brasTelephone);
+    tuyau(brasTelephone, [0, 0, 0], [1, -0.7, 0.3], [1.75, -0.2, 0.7], [1.6, 0.9, 0.9]);
+    const telRobot = combine.clone();
+    telRobot.position.set(1.55, 1.5, 1);
+    telRobot.rotation.set(0, 0, -Math.PI / 2 - 0.15);
+    brasTelephone.add(telRobot);
+    for (const x of [-0.32, 0, 0.32]) pose(new THREE.TorusGeometry(0.33, 0.14, 14, 32), JAUNE, telRobot, x, 0.05, 0).rotation.y = Math.PI / 2;
+    const brasCotes = new THREE.Group();
+    brasCotes.position.set(-2.2, 0.8, 0);
+    robot.add(brasCotes);
+    tuyau(brasCotes, [0, 0, 0], [-1.1, -0.6, 0.3], [-1.2, -1.7, 0.8], [-0.2, -2.1, 1.1]);
+    pose(new THREE.SphereGeometry(0.42, 28, 20), JAUNE, brasCotes, 0, -2.1, 1.2);
+
+    function dessineRobot(t) {
+      const mal = doux(borne(t, T.satanique)), pop = Math.max(0.001, rebond(borne(t, T.satanique)));
+      const rire = Math.abs(Math.sin(t * 15)), ampleur = mix(1, 0.45, mal);
+      enfer.background.lerpColors(FOND_GAI, FOND_ENFER, mal);
+      ambiance.intensity = mix(1.6, 0.35, mal);
+      face.intensity = mix(2.4, 0.8, mal);
+      braise.intensity = 24 * mal;
+
+      robot.position.y = rire * 0.16 * ampleur;
+      robot.rotation.z = Math.sin(t * 7.5) * 0.035 * ampleur;
+      teteRobot.rotation.set(mix(-0.16, 0.14, mal), 0, Math.sin(t * 7.5 + 0.6) * 0.07 * ampleur);
+      brasTelephone.rotation.z = Math.sin(t * 15) * 0.05 * ampleur;
+      gueule.scale.set(mix(0.85, 1.12, mal), 0.7 + 0.4 * rire, 1);
+      yeuxGais.forEach(o => { o.visible = mal < 0.5; });
+      yeuxRouges.forEach(o => { o.visible = mal >= 0.5; });
+      dents.visible = mal < 0.5;
+      dentsPointues.visible = mal >= 0.5;
+      cornes.forEach(o => { o.visible = mal > 0; o.scale.setScalar(pop); });
+
+      const k = Math.max(1, 1.2 / camera.aspect) * mix(1.12, 1, borne(t, T.robot));
+      camera.position.set(0, 2.4 - 0.9 * mal * k, 15 * k);
+      camera.lookAt(0, 2.5, 0);
+      renderer.render(enfer, camera);
+    }
+
+    function dessine(t) {
+      renderer.domElement.style.visibility = t >= T.robot[1] ? 'hidden' : '';
+      if (t >= T.robot[0]) {
+        bulle.style.display = 'none';
+        if (t < T.robot[1]) dessineRobot(t);
+        return;
+      }
+      const approche = doux(borne(t, T.approche)), prise = doux(borne(t, T.prise)), leve = doux(borne(t, T.leve));
+      const zoom = doux(borne(t, T.zoom)), hesite = borne(t, T.hesite);
+      const stupeur = doux(borne(t, [DIALOGUE.at(-1).debut - 0.1, DIALOGUE.at(-1).debut + 0.2]));
+      const parle = qui => DIALOGUE.some(d => d.qui === qui && d.texte !== '...' && t > d.debut && t < d.debut + (d.fin - d.debut) * 0.75)
+        ? 0.25 + 0.6 * Math.abs(Math.sin(t * 11) * Math.cos(t * 4.3)) : 0;
+
+      // Combiné : du berceau à l'oreille, en passant par le haut
+      combine.position.lerpVectors(REPOS, OREILLE, leve);
+      combine.position.y += Math.sin(leve * Math.PI) * 2;
+      combine.quaternion.slerpQuaternions(ROT_REPOS, ROT_OREILLE, doux(borne(t, [T.leve[0] + 0.4, T.leve[1]])));
+      combine.updateMatrixWorld();
+
+      main.position.copy(combine.position);
+      main.quaternion.copy(combine.quaternion).multiply(TOUR.setFromAxisAngle(HAUT, Math.PI + mix(-0.35, 0.6, leve)));
+      const loin = 1 - approche;
+      main.position.add(v3(5.6 * loin, -0.6 * loin + 1.1 * Math.sin(approche * Math.PI) + 0.25 * (1 - prise), -1.2 * loin - 0.1 * (1 - prise)));
+      main.updateMatrixWorld();
+      brasDroit(EPAULE_D, main.localToWorld(POIGNET_LOCAL.clone()), v3(mix(1, -0.5, approche), mix(-0.3, -0.8, approche), mix(-0.6, -0.1, approche)));
+
+      for (const d of doigts) {
+        d[0].rotation.x = -mix(0.05, 0.42, prise);
+        d[1].rotation.x = -mix(0.25, 1.25, prise);
+        d[2].rotation.x = -mix(0.2, 1.05, prise);
+      }
+      pouce[0].rotation.set(-mix(0.5, 1.0, prise), mix(0.95, 0.35, prise), 0, 'YXZ');
+      pouce[1].rotation.x = -mix(0.1, 0.35, prise);
+
+      // Le vieux : regard fuyant pendant l'hésitation, puis stupeur et poing levé
+      const enHesitation = hesite > 0 && hesite < 1;
+      const pv = parle('vieux');
+      const agace = doux(borne(t, T.vieille)) * (1 - doux(borne(t, [DIALOGUE[1].fin, DIALOGUE[1].fin + 0.4])));
+      teteVieux.anime(pv, Math.max(stupeur, enHesitation ? 0.35 : 0), enHesitation ? Math.sin(hesite * 14) : agace);
+      teteVieux.g.rotation.set(pv * 0.06, agace * 0.35, enHesitation ? Math.sin(hesite * 6) * 0.06 : 0);
+      const main2 = v3(X + 1.1, 0.42 + stupeur * 2.6 + (stupeur ? Math.sin(t * 16) * 0.12 : 0), -1.4);
+      poing.position.copy(main2);
+      brasGauche(EPAULE_G, main2.clone().add(v3(0.25, 0.1, -0.35)), v3(1, -0.4, -0.2));
+
+      // La vieille arrive de la droite et se penche vers lui
+      const arrive = doux(borne(t, T.vieille)), pp = parle('vieille');
+      vieille.visible = arrive > 0;
+      vieille.position.set(11.4 + 11 * (1 - arrive), -5.2, -4.6);
+      vieille.rotation.z = 0.15 * arrive + pp * 0.03;
+      teteVieille.anime(pp, stupeur * 0.8, -1);
+      teteVieille.g.rotation.set(0.05 + pp * 0.08, -0.4, 0);
+      const secoue = pp ? Math.sin(t * 13) * 0.3 : 0;
+      index.position.set(-1.9, 8.1 + secoue, 2.3);
+      index.rotation.z = secoue * 0.5;
+      brasIndex(v3(-1.2, 8.7, 0.1), index.position.clone().add(v3(0.3, -0.05, -0.1)), v3(-0.3, -1, 0));
+
+      // Caméra : gros plan, recul, puis zoom final
+      const place = ([p, v], k) => [p.clone().sub(v).multiplyScalar(k).add(v), v];
+      const avance = 1 - 0.06 * doux(borne(t, [0, T.leve[1]]));
+      const [p1, v1] = place(PLANS.serre, kSerre * avance), [p2, v2] = place(PLANS.large, kLarge), [p3, v3f] = place(PLANS.final, kLarge);
+      const recule = doux(borne(t, T.recul));
+      camera.position.copy(p1).lerp(p2, recule).lerp(p3, zoom);
+      camera.lookAt(v1.clone().lerp(v2, recule).lerp(v3f, zoom));
+      camera.updateMatrixWorld();
+      scene.updateMatrixWorld();
+
+      majCordon();
+      dessineBulle(t, zoom);
+      renderer.render(scene, camera);
+    }
+
+    // Cadre limité au 16/9 : plus large, le vieux serait visible dès le gros plan.
+    // Sur un écran étroit, la caméra recule pour garder la scène entière.
+    function dimensionne() {
+      hauteur = innerHeight;
+      largeur = Math.min(innerWidth, Math.round(hauteur * 16 / 9));
+      const boite = document.getElementById('scene').style;
+      boite.width = largeur + 'px'; boite.height = hauteur + 'px';
+      camera.aspect = largeur / hauteur;
+      kSerre = Math.max(0.84, 1.05 / camera.aspect);
+      kLarge = Math.max(1, 1.5 / camera.aspect);
+      camera.updateProjectionMatrix();
+      renderer.setSize(largeur, hauteur);
+    }
+
+    // ?t=3.2 fige l'animation à l'instant donné, pour vérifier une image.
+    const fige = new URLSearchParams(location.search).get('t');
+    let debut = null, instant = 0;
+    function boucle(maintenant) {
+      debut ??= maintenant;
+      instant = Math.min((maintenant - debut) / 1000, T.fin);
+      dessine(instant);
+      if (instant < T.fin) requestAnimationFrame(boucle);
+    }
+    addEventListener('resize', () => { dimensionne(); dessine(instant); });
+    document.getElementById('rejouer').addEventListener('click', () => {
+      const enCours = debut !== null && instant < T.fin;
+      debut = null;
+      if (!enCours) requestAnimationFrame(boucle);
+    });
+    dimensionne();
+    if (fige !== null) dessine(instant = Number(fige)); else requestAnimationFrame(boucle);
+  </script>
+</body>
+</html>
