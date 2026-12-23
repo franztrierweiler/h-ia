@@ -10,9 +10,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `docs/` est la racine prévue pour GitHub Pages (branche `main`, dossier `/docs`).
 - Un scénario d'animation = un fichier HTML autonome dans `docs/scenarios/`.
-- `docs/index.html` n'est pas un menu : il redirige vers l'animation publiée. Pour une nouvelle animation, changer l'adresse dans ce fichier.
+- `docs/index.html` n'est pas un menu : il redirige toujours vers « L'Étoile Noire » (`scenarios/02-etoile-noire.html`). Ne pas changer cette adresse pour une nouvelle animation : les autres s'ouvrent par leur propre lien, `https://franztrierweiler.github.io/h-ia/scenarios/<fichier>.html`.
 - Chaque scénario s'ouvre figé sur sa première image, avec un bouton de démarrage (« Bienvenue chez Pozzo ! » pour Pozzo).
-- Règle de publication : l'animation poussée sur `main` est celle à publier ; un push sur `main` met le site en ligne. Développer chaque animation sur sa branche `anim-<nom>`, et ne fusionner dans `main` qu'à la demande de l'utilisateur.
+- Règle de publication : un push sur `main` met le site en ligne, chaque animation à sa propre adresse. Développer chaque animation sur sa branche `anim-<nom>`, et ne fusionner dans `main` qu'à la demande de l'utilisateur.
 
 ## Commandes
 

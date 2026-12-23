@@ -30,10 +30,10 @@
 
     // Repères de temps, en secondes
     const T = {
-      salon: 0, fume: 6.5, portrait2: 10.1, yeux: 11.9, portrait3: 14.1, rouge: 15.6, complices: 18.4, bottes: 20.6, escarpins: 22.3, debout: 24, toc: 27.2, porte: 28.5, ouvre: [29.2, 30.5], sourit: [33.5, 34],
-      torse: 37.2, zip: [37.6, 38.9], volets: [39, 39.6], moteur: [39.6, 41.8], tombe: [42.2, 43.3], bof: 43.5,
-      cb: 45.6, pose: [46.2, 46.45], donne: 50.2, tpe1: 52.8, sueur: 55.4, dessous: 58, redresse: 62, as: 65, tpe2: 67.4, chauffe: 69.8, craque: 71.5,
-      picon: 73.2, releve: 75.8, cri: 79.6, doigt: 83.8, leve: [84.3, 84.55], titre: 85.8, fin: 90.2
+      salon: 0, fume: 6.5, portrait2: 10.1, yeux: 11.9, portrait3: 14.1, rouge: 16.6, complices: 19.4, bottes: 21.6, escarpins: 23.3, debout: 25, portrait4: 26.7, toc: 29.2, porte: 30.5, ouvre: [31.2, 32.5], sourit: [35.5, 36],
+      torse: 39.2, zip: [39.6, 40.9], volets: [41, 41.6], moteur: [41.6, 43.8], tombe: [44.2, 45.3], bof: 45.5,
+      cb: 47.6, pose: [48.2, 48.45], donne: 52.2, tpe1: 54.8, sueur: 57.4, dessous: 60, redresse: 64, as: 67, tpe2: 69.4, chauffe: 71.8, craque: 73.5,
+      picon: 75.2, releve: 77.8, cri: 81.6, doigt: 85.8, leve: [86.3, 86.55], titre: 87.8, fin: 92.2
     };
 
     const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -331,30 +331,6 @@
       ouverte.visible = clos.visible = false;
       return { g, sur, courbe, yeux, clos, iris, ferme, ouverte, sourcils, a, b, c, parle(k) { ouverte.visible = k; ferme.visible = !k; }, cligne(k) { yeux.visible = !k; clos.visible = k; cotes.flat().forEach(o => { o.visible = true; }); }, clin(n) { yeux.visible = clos.visible = true; cotes.forEach(([y, c, i], q) => { y.visible = i.visible = q !== n; c.visible = q === n; }); } };
     }
-    // Coiffures contemporaines : carré lisse, cheveux longs, queue-de-cheval
-    function coiffe(t, genre) {
-      const { a, b, c, g, courbe } = t, CHEVEUX = '#1f1f1f', MECHE = '#8f8f8f', tour = suite(9, i => i / 8 * Math.PI * 2);
-      const m = rond(new THREE.SphereGeometry(1, 36, 26).scale(a * 1.13, b * 1.03, c * 1.04), g, '#fff', 0, 0.12 * b, -0.22 * c, CHEVEUX);
-      // Mèches fines, de la raie vers les côtés
-      lignes(suite(17, i => [-1, 1].map(s => suite(26, k => { const y = 0.99 - k / 25 * 1.3, q = Math.sqrt(1 - y * y), an = s * (0.1 + i * 0.18) + 0.12 * (1 - y); return v3(Math.sin(an) * q * a * 1.15, y * b * 1.045 + 0.12 * b, Math.cos(an) * q * c * 1.06 - 0.22 * c); }))).flat(), g, MECHE);
-      lignes([courbe([[0.12, 0.8], [-0.4, 0.62], [-0.7, 0.32], [-0.84, 0.0], [-0.83, -0.2]], 20, 1.03), courbe([[0.12, 0.8], [0.5, 0.62], [0.74, 0.3], [0.85, 0.02], [0.83, -0.2]], 20, 1.03)], g, '#ddd');
-      const meche = (pts, n = 9) => forme(pts.map(([x, y, z, l, e]) => [x * a, y * b, z * c, l * a, (e ?? l) * a]), g, '#fff', { dedans: CHEVEUX, recul: 0.012 }).traits(suite(n, i => suite(40, k => [k / 39, i / n * Math.PI * 2])), MECHE);
-      if (genre === 'court') {
-        // Volume ramené en arrière, nuque dégagée
-        meche([[0, 0.75, -0.1, 0.95, 0.75], [0, 0.5, -0.55, 1.12, 0.75], [0, 0, -0.75, 1.06, 0.55], [0, -0.55, -0.68, 0.8, 0.4], [0, -0.95, -0.55, 0.5, 0.2]], 26);
-        for (const s of [-1, 1]) meche([[s * 0.35, 0.98, 0.42, 0.13], [s * 0.72, 0.72, 0.3, 0.2], [s * 0.98, 0.3, 0.02, 0.2], [s * 1.0, 0.02, -0.35, 0.14], [s * 0.9, -0.2, -0.6, 0.05]], 8);
-      }
-      if (genre === 'carre') { meche([[0, 0.3, -0.55, 1.05, 0.6], [0, -0.4, -0.55, 1.12, 0.6], [0, -1.0, -0.5, 1.08, 0.5], [0, -1.12, -0.48, 0.95, 0.4]], 22); for (const s of [-1, 1]) meche([[s * 0.8, 0.45, 0.1, 0.18], [s * 0.98, -0.2, 0.12, 0.24], [s * 1.0, -0.8, 0.14, 0.24], [s * 0.9, -1.12, 0.2, 0.14]]); }
-      if (genre === 'long' || genre === 'ondule') {
-        const o = genre === 'ondule' ? 0.12 : 0.02;
-        meche([[0, 0.3, -0.55, 1.05, 0.6], [0, -0.8, -0.65, 1.2, 0.55], [0, -2.0, -0.95, 1.4, 0.4], [0, -3.0, -0.95, 1.2, 0.3], [0, -3.3, -0.9, 0.8, 0.15]], 24);
-        for (const s of [-1, 1]) meche([[s * 0.78, 0.5, 0.1, 0.17], [s * (1.02 + o), -0.2, 0.1, 0.25], [s * (1.08 - o), -0.9, 0.1, 0.3], [s * (1.12 + o * 2), -1.7, 0.42, 0.32, 0.2], [s * (1.0 - o), -2.5, 0.72, 0.27, 0.15], [s * (0.98 + o), -3.1, 0.85, 0.06]], 11);
-      }
-      if (genre === 'queue') { meche([[0, 0.45, -1.1, 0.24], [0, 0.55, -1.5, 0.32], [0.1, 0.1, -1.95, 0.4], [0.2, -1.0, -1.9, 0.36], [0.3, -2.2, -1.7, 0.1]], 12); }
-      // Boucles rondes ou petites créoles
-      for (const s of [-1, 1]) if (genre === 'court' || genre === 'carre') { const o = place(new THREE.Group(), g, s * a * 1.03, -0.4 * b, 0.03); o.rotation.y = s * 0.5; o.add(new THREE.Mesh(new THREE.CircleGeometry(0.019, 24), new THREE.MeshBasicMaterial({ color: '#444', side: THREE.DoubleSide }))); lignes([cercle(0.019, 24, 0, 0, 0.001), cercle(0.017, 24, 0, 0, 0.001)], o, '#fff'); } else lignes([cercle(0.013, 16, s * a * 0.98, -0.42 * b, 0.02)], g, '#fff');
-      return m;
-    }
     const main = (g, p, d, gris = '#fff', e = 1) => { // paume et doigts légèrement pliés
       const m = place(new THREE.Group(), g, p.x, p.y, p.z);
       m.quaternion.setFromUnitVectors(v3(0, 1, 0), d.clone().normalize());
@@ -384,7 +360,7 @@
       talon(g, x, z);
     };
     // bras : pour chaque côté, [coude, poignet, direction de la main]
-    function femme({ x, z, rot, assise = true, genre, bras, gants = false, tailleur = false, bottes = false, perles = false, tient = -1 }) { // tient : main qui porte les cartes
+    function femme({ x, z, rot, assise = true, bras, gants = false, tailleur = false, bottes = false, perles = false, tient = -1 }) { // tient : main qui porte les cartes
       const g = place(new THREE.Group(), salon, x, assise ? 0.02 : 0, z); g.rotation.y = rot;
       const H = assise ? 0 : 0.4;
       if (assise) {
@@ -428,81 +404,324 @@
         return m;
       });
       const cou = place(new THREE.Group(), g, 0, y(1.375), 0.015); cou.scale.setScalar(1.14);
-      const tete = creeTete(cou); coiffe(tete, genre);
-      return { g, tete, mains, cou, rot };
+      return { g, mains, cou, rot }; // la tête, dessinée comme en gros plan, est posée plus bas
     }
     finesse = 0.3; // les joueuses sont dessinées d'un trait plus fin
     // La fumeuse, les deux complices, celle qui reste debout
-    const F1 = femme({ x: -1.9, z: -0.3, rot: 1.05, genre: 'court', tailleur: true, bottes: true, bras: [[[-0.3, 0.86, 0.1], [-0.22, 1.12, 0.26], [0.15, 1, 0.15]], [[0.29, 0.84, 0.12], [0.2, 0.87, 0.36], [0, 1, 0]]], tient: 1 });
-    const F2 = femme({ x: -0.37, z: -1.62, rot: 0.12, genre: 'ondule', tient: 1, bras: [[[-0.26, 0.82, 0.06], [-0.11, 0.7, 0.32], [0.25, -0.12, 1]], [[0.28, 0.83, 0.1], [0.07, 0.91, 0.36], [0, 1, 0]]] });
-    const F3 = femme({ x: 0.4, z: -1.62, rot: -0.12, genre: 'queue', perles: true, tient: 0, bras: [[[-0.28, 0.83, 0.1], [-0.07, 0.91, 0.36], [0, 1, 0]], [[0.26, 0.82, 0.06], [0.11, 0.7, 0.32], [-0.25, -0.12, 1]]] });
+    const F1 = femme({ x: -1.9, z: -0.3, rot: 1.05, tailleur: true, bottes: true, bras: [[[-0.3, 0.86, 0.1], [-0.22, 1.12, 0.26], [0.15, 1, 0.15]], [[0.29, 0.84, 0.12], [0.2, 0.87, 0.36], [0, 1, 0]]], tient: 1 });
+    const F2 = femme({ x: -0.37, z: -1.62, rot: 0.12, tient: 1, bras: [[[-0.26, 0.82, 0.06], [-0.11, 0.7, 0.32], [0.25, -0.12, 1]], [[0.28, 0.83, 0.1], [0.07, 0.91, 0.36], [0, 1, 0]]] });
+    const F3 = femme({ x: 0.4, z: -1.62, rot: -0.12, perles: true, tient: 0, bras: [[[-0.28, 0.83, 0.1], [-0.07, 0.91, 0.36], [0, 1, 0]], [[0.26, 0.82, 0.06], [0.11, 0.7, 0.32], [-0.25, -0.12, 1]]] });
     // Campée, mains sur les hanches
-    const F4 = femme({ x: 1.55, z: -0.85, rot: -0.75, assise: false, genre: 'carre', tailleur: true, bras: [[[-0.4, 0.85, -0.07], [-0.205, 0.66, 0.05], [1, -0.22, 0.3]], [[0.4, 0.85, -0.07], [0.205, 0.66, 0.05], [-1, -0.22, 0.3]]] });
+    const F4 = femme({ x: 1.55, z: -0.85, rot: -0.75, assise: false, tailleur: true, bras: [[[-0.4, 0.85, -0.07], [-0.205, 0.66, 0.05], [1, -0.22, 0.3]], [[0.4, 0.85, -0.07], [0.205, 0.66, 0.05], [-1, -0.22, 0.3]]] });
     finesse = 1;
     // Guéridon de marbre, où la joueuse debout a posé ses cartes
     { const g = place(new THREE.Group(), F4.g, 0.78, 0, -0.35); eventail(g, 0, 1.012, 0.05).rotation.set(-Math.PI / 2, 0, 0.5); boite(0.5, 0.06, 0.4, g, '#fff', 0, 0.975, 0); boite(0.42, 0.05, 0.33, g, '#bbb', 0, 0.92, 0); boite(0.24, 0.82, 0.2, g, '#aaa', 0, 0.49, 0); boite(0.4, 0.08, 0.32, g, '#bbb', 0, 0.04, 0); lignes(suite(4, i => [v3(-0.07 + i * 0.047, 0.15, 0.105), v3(-0.07 + i * 0.047, 0.82, 0.105)]), g, '#666'); lignes([[v3(-0.2, 1.007, -0.1), v3(-0.05, 1.007, 0), v3(0.08, 1.007, -0.03), v3(0.22, 1.007, 0.12)]], g, '#666'); }
     // Halo de rayons derrière les portraits
     const halo2 = lignes([...suite(72, i => { const a = i * Math.PI / 36, q = [0.62, 0.42, 0.5, 0.42][i % 4]; return [v3(Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0), v3(Math.cos(a) * q, Math.sin(a) * q, 0)]; }), cercle(0.3, 72), cercle(0.285, 72)], scene, '#8a8a8a');
     halo2.add(new THREE.Mesh(new THREE.PlaneGeometry(6, 6), fond('#000')));
-    // Profil de la fumeuse, dessiné au trait : nez aquilin, lèvres entrouvertes, bouffée de fumée
+    // Portrait de la fumeuse, dessiné au trait : de trois quarts, regard vers nous, boucles en volume, bouffée de fumée
     const lisse = (pts, n = 40) => new THREE.CatmullRomCurve3(pts.map(([x, y]) => v3(x, y, 0))).getPoints(n);
     const surface = (pts, parent, teinte, z) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(q => new THREE.Vector2(q.x, q.y)))), new THREE.MeshBasicMaterial({ color: teinte, side: THREE.DoubleSide })); m.position.z = z; parent.add(m); return m; };
     finesse = 0.4;
+    const lp = (pts, x) => { let i = 1; while (i < pts.length - 1 && x > pts[i][0]) i++; const [a, b] = [pts[i - 1], pts[i]]; return mix(a[1], b[1], Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])))); };
+    // o : tête posée dans le salon ; ses traits les plus fins s'effacent quand elle est petite à l'image
+    const atelier = (g, o) => {
+      const etage = n => { if (!o) return g; const e = place(new THREE.Group(), g); o[n].push(e); return e; }, moyen = etage('moyens'), fin = etage('fins');
+      const F = ([x, y]) => [(x - 560) / 330, (360 - y) / 330], L = (pts, n = 40) => lisse(pts.map(F), n), aplat = (pts, c, z, n = 60) => surface(L(pts, n), g, c, z), trace = (listes, c, z, ou = g) => { const l = lignes(listes, ou, c); l.position.z = z; return l; };
+      let couche = 0.012;
+      const boucle3 = (pts, large, brins = 9, c = 0) => {
+        const axe = new THREE.CatmullRomCurve3(pts.map(q => { const [x, y] = F(q); return v3(x, y, 0); }), false, 'centripetal'), n = 70, w = large / 330;
+        const cadre = suite(n + 1, k => { const u = k / n, d = axe.getTangent(u); return { o: axe.getPoint(u), t: v3(-d.y, d.x, 0), l: w * Math.sin(Math.PI * Math.min(1, 0.07 + u * 0.94)) ** 0.8 }; });
+        const bord = e => cadre.map(({ o, t, l }, k) => o.clone().addScaledVector(t, l * (e + 0.12 * Math.sin(k * 0.13 + e * 5) * (1 - e * e))));
+        surface([...bord(-1), ...bord(1).reverse()], g, '#121212', couche);
+        const brin = suite(brins, i => bord(-1 + 2 * (i + 0.5) / brins)), clair = i => i % 3 === c % 3;
+        trace(brin.filter((_, i) => !clair(i)), '#666', couche + 0.0006, fin); trace(brin.filter((_, i) => clair(i)), '#cfcfcf', couche + 0.0006, moyen);
+        trace([bord(-1), bord(1)], '#bdbdbd', couche + 0.0008);
+        couche += 0.0016;
+      };
+      // Yeux : contour, iris rayonné, reflet, cils, paupière
+      const oeilP = (coin, haut, bas, ex, [cx, cy, rx, ry], cils, pli) => {
+        const h = new THREE.CatmullRomCurve3(haut.map(([x, y]) => v3(x, y, 0))).getPoints(50).map(q => [q.x, q.y]), b = new THREE.CatmullRomCurve3(bas.map(([x, y]) => v3(x, y, 0))).getPoints(50).map(q => [q.x, q.y]);
+        const serre = (x, y) => [x, Math.max(lp(h, x), Math.min(lp(b, x), y))], P = q => { const [x, y] = F(q); return v3(x, y, 0); };
+        surface([...h, ...b.slice().reverse()].map(P), g, '#1c1c1c', 0.005);
+        surface(suite(40, i => P(serre(cx + Math.cos(i * Math.PI / 20) * rx, cy + Math.sin(i * Math.PI / 20) * ry))), g, '#4a4a4a', 0.006);
+        trace(suite(44, i => { const a = i * Math.PI / 22; return [0.5, i % 2 ? 0.95 : 0.8].map(k => P(serre(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k))); }), '#a9a9a9', 0.007, fin);
+        trace([suite(41, i => P(serre(cx + Math.cos(i * Math.PI / 20) * rx, cy + Math.sin(i * Math.PI / 20) * ry)))], '#fff', 0.0075);
+        surface(suite(24, i => P([cx + Math.cos(i * Math.PI / 12) * rx * 0.5, Math.max(lp(h, cx) + 1, cy + Math.sin(i * Math.PI / 12) * ry * 0.5)])), g, '#000', 0.008);
+        for (const [dx, dy, q] of [[0.38, -0.2, 3], [-0.4, 0.45, 1.4]]) surface(suite(16, i => P([cx + dx * rx + Math.cos(i * Math.PI / 8) * q, cy + dy * ry + Math.sin(i * Math.PI / 8) * q])), g, '#fff', 0.009);
+        // Trait de paupière : plein au milieu, effilé vers les coins
+        surface([...h.map(P), ...h.map(([x, y], i) => P([x + ex * 5 * (coin ? 1 - i / 50 : i / 50), y - 5.2 * Math.sin(Math.PI * Math.min(1, 0.12 + i / 58)) - 1])).reverse()], g, '#fff', 0.01);
+        trace([b.map(P)], '#a8a8a8', 0.008); trace([L(pli, 24)], '#8a8a8a', 0.006);
+        trace(suite(cils, i => { const u = i / (cils - 1), q = h[Math.round(u * 50)], d = coin ? 1 - u : u, l = 7 + 11 * d; return L([[q[0], q[1] - 3], [q[0] + ex * l * 0.35 * d, q[1] - 3 - l * 0.55], [q[0] + ex * l * (0.25 + 0.75 * d), q[1] - 3 - l * 0.95]], 6); }), '#f0f0f0', 0.0105, moyen);
+        trace(suite(cils - 5, i => { const u = (i + 2) / cils, q = b[Math.round(u * 50)], d = coin ? 1 - u : u; return L([[q[0], q[1] + 1], [q[0] + ex * 2.5 * d, q[1] + 4], [q[0] + ex * 5 * d, q[1] + 6]], 4); }), '#8f8f8f', 0.0105, fin);
+      };
+      // Paupière baissée, cils vers le bas
+      const oeilFerme = (bas, ex) => {
+        const b = new THREE.CatmullRomCurve3(bas.map(([x, y]) => v3(x, y, 0))).getPoints(40), P = (x, y) => v3(...F([x, y]), 0);
+        surface([...b.map(q => P(q.x, q.y + 2)), ...b.map((q, i) => P(q.x, q.y + 1 - 5 * Math.sin(Math.PI * i / 40))).reverse()], g, '#fff', 0.008);
+        trace(suite(15, i => { const q = b[3 + Math.round(i * 34 / 14)], d = Math.abs(q.x - b[ex < 0 ? 40 : 0].x) / 85; return L([[q.x, q.y + 2], [q.x + ex * 5 * d, q.y + 8], [q.x + ex * 14 * d, q.y + 12]], 5); }), '#e8e8e8', 0.009, moyen);
+        trace([b.map(q => P(q.x, q.y - 22 + 0.25 * (q.y - b[20].y)))], '#8a8a8a', 0.006);
+      };
+      // Œil en deux états
+      const regard = (args, bas, ex) => {
+        const ouvert = place(new THREE.Group(), g), ferme = place(new THREE.Group(), g); ferme.visible = false;
+        atelier(ouvert, o).oeilP(...args); atelier(ferme, o).oeilFerme(bas, ex); o?.yeux.push([ouvert, ferme]);
+        return { ouvert, ferme };
+      };
+      // Lèvre du bas, qui descend quand la joueuse parle
+      const levreBas = place(new THREE.Group(), g); o?.levres.push(levreBas);
+      return { F, L, aplat, trace, boucle3, oeilP, oeilFerme, regard, levreBas, dessus: () => couche };
+    };
+    const visageTroisQuarts = (g, o) => {
+      // Le dessin est coté sur une feuille de 900 × 800, puis ramené aux unités de la scène
+      const { F, L, aplat, trace, boucle3, regard, levreBas, dessus } = atelier(g, o), arriere = atelier(o?.arriere ?? g);
+      // Masse des cheveux, derrière le visage
+      const fondG = [[690, 95], [640, 28], [540, 2], [420, 14], [315, 58], [236, 135], [196, 235], [178, 330], [146, 420], [134, 500], [170, 585], [225, 640], [310, 665], [405, 690], [450, 640], [470, 520], [560, 300], [690, 95]], fondD = [[660, 90], [735, 150], [768, 235], [748, 310], [722, 360], [724, 440], [702, 515], [655, 590], [610, 560], [640, 400], [660, 90]];
+      arriere.aplat(fondG, '#101010', -0.03, 120); arriere.aplat(fondD, '#101010', -0.03, 80);
+      arriere.trace([L(fondG.slice(1, -3), 120), L(fondD.slice(0, -2), 80)], '#8a8a8a', -0.028);
+      // Visage et cou
+      const joue = [[640, 120], [688, 175], [697, 235], [691, 283], [695, 325], [689, 395], [669, 458], [640, 508], [603, 531], [560, 526], [495, 497], [436, 450], [402, 395]], nuque = [[424, 440], [428, 540], [418, 625], [372, 690]], gorge = [[574, 528], [560, 590], [556, 650], [584, 700], [640, 800]];
+      surface([...L(joue, 90), ...L([[402, 395], [430, 250], [520, 140], [640, 120]], 30)], g, '#000', 0);
+      if (!o) surface([...L(nuque, 30), ...L([[372, 690], [300, 800], [640, 800]], 10), ...L(gorge, 30).reverse()], g, '#000', -0.01);
+      const contourJ = L(joue, 130); trace([contourJ.slice(18)], '#fff', 0.004); if (!o) trace([L(gorge, 40)], '#fff', -0.004);
+      if (!o) trace([L([[432, 470], [470, 560], [530, 655], [556, 690]], 24), L([[556, 690], [520, 700], [470, 690]], 14), L([[590, 712], [612, 716], [634, 730]], 10)], '#5a5a5a', -0.004);
+      // Nez fin : arête, pointe, aile, narine
+      trace([L([[613, 300], [622, 326], [638, 352], [643, 369], [634, 383], [615, 388]], 30), L([[586, 353], [574, 364], [575, 378], [587, 384]], 16), L([[590, 382], [600, 377], [611, 384]], 10)], '#d0d0d0', 0.005);
+      trace([L([[604, 250], [609, 275], [613, 300]], 12), L([[606, 400], [604, 412], [606, 422]], 8), L([[617, 399], [618, 411], [618, 421]], 8)], '#555', 0.005);
+      // Lèvres pleines, à peine entrouvertes
+      aplat([[532, 445], [562, 433], [588, 424], [604, 429], [621, 424], [636, 435], [647, 447], [625, 445], [605, 444], [575, 442], [532, 445]], '#cfcfcf', 0.006);
+      atelier(levreBas).aplat([[538, 448], [575, 448], [605, 451], [628, 450], [645, 449], [630, 465], [606, 476], [574, 470], [538, 448]], '#ededed', 0.006);
+      trace([L([[526, 443], [532, 445], [575, 443], [605, 446], [628, 446], [649, 447]], 30), L([[580, 487], [604, 492], [626, 486]], 12)], '#6a6a6a', 0.007);
+      if (!o) trace([0, 1, 2].map(k => L([[588 + k * 2, 457 + k * 3], [603, 460 + k * 3], [618 - k * 2, 457 + k * 3]], 10)), '#fff', 0.008);
+      // Yeux
+      regard([true, [[468, 288], [488, 277], [512, 273], [538, 279], [559, 297]], [[468, 288], [490, 300], [515, 305], [541, 303], [559, 297]], -1, [520, 284, 17.5, 18.5], 19, [[470, 277], [490, 265], [514, 261], [540, 267], [558, 281]]], [[468, 288], [490, 303], [515, 305], [541, 303], [559, 297]], -1);
+      regard([false, [[625, 296], [638, 281], [655, 275], [673, 279], [689, 290]], [[625, 296], [638, 303], [656, 305], [674, 300], [689, 290]], 1, [661, 285, 14.5, 18.5], 16, [[626, 282], [640, 268], [657, 263], [674, 267], [687, 278]]], [[625, 296], [638, 303], [656, 305], [674, 303], [689, 290]], 1);
+      // Sourcils effilés, doux
+      aplat([[570, 259], [545, 247], [512, 243], [482, 249], [456, 263], [482, 245], [512, 236], [546, 238], [571, 250], [570, 259]], '#cfcfcf', 0.006);
+      aplat([[631, 260], [650, 249], [672, 246], [694, 254], [673, 240], [650, 240], [631, 251], [631, 260]], '#cfcfcf', 0.006);
+      // Mèches : chaque boucle est un ruban sombre, rayé de brins, qui s'affine et s'enroule
+      // Arrière, côté gauche
+      [[[[330, 70], [240, 150], [206, 250], [214, 330], [176, 390], [140, 440], [160, 500], [200, 480], [190, 445]], 26], [[[300, 100], [222, 210], [196, 320], [226, 410], [190, 500], [150, 560], [180, 620], [225, 600]], 28], [[[380, 60], [280, 160], [246, 290], [276, 400], [236, 490], [214, 580], [260, 650], [320, 630], [310, 595]], 32],
+        [[[250, 420], [190, 460], [150, 520], [126, 505], [84, 490]], 9], [[[230, 560], [190, 610], [205, 655], [250, 650]], 16], [[[420, 50], [330, 150], [300, 280], [336, 400], [300, 510], [290, 600], [340, 670], [410, 680], [420, 640]], 34],
+        // Côté droit
+        [[[668, 80], [730, 150], [752, 230], [716, 310], [712, 390], [736, 440], [716, 470]], 18], [[[676, 95], [752, 180], [764, 262], [726, 330], [718, 420], [700, 510], [650, 560], [622, 545]], 20], [[[684, 120], [722, 220], [706, 330], [706, 430], [684, 520], [630, 600], [580, 610]], 15],
+        // Devant : grandes vagues depuis la raie
+        [[[600, 30], [470, 60], [370, 160], [340, 280], [376, 390], [340, 480], [344, 570], [400, 640], [452, 620], [450, 580]], 34], [[[640, 50], [520, 90], [420, 180], [380, 290], [402, 390], [372, 470], [390, 550], [450, 570], [478, 610], [460, 645]], 30], [[[655, 62], [570, 120], [470, 190], [432, 280], [424, 360], [396, 430], [410, 500], [400, 540]], 26],
+        [[[664, 72], [610, 140], [530, 195], [468, 240], [446, 310], [436, 380], [410, 420]], 21], [[[560, 14], [430, 34], [320, 110], [272, 220], [300, 320], [268, 390], [228, 420], [236, 470], [276, 462]], 26], [[[668, 78], [640, 130], [585, 178], [520, 212], [476, 238]], 13], [[[664, 66], [700, 110], [728, 190], [744, 250], [728, 300]], 13]
+      ].forEach(([q, l], i) => boucle3(q, l, Math.max(5, Math.round(l / 2.6)), i));
+      // Mèches folles
+      trace([[[330, 60], [262, 90], [230, 60], [250, 30]], [[210, 230], [168, 190], [172, 160]], [[180, 340], [130, 350], [96, 380]], [[500, 6], [420, -14], [360, 6]], [[640, 24], [600, -8], [540, -12]], [[160, 440], [110, 430], [84, 470]], [[748, 260], [786, 250], [778, 205]], [[716, 480], [752, 450], [744, 410]], [[640, 590], [610, 640], [560, 650]], [[446, 320], [452, 380], [436, 420]], [[690, 100], [740, 120], [764, 170]], [[250, 640], [220, 690], [180, 680]]].map(l => L(l, 24)), '#b0b0b0', dessus());
+    };
     const profil = place(new THREE.Group(), scene, 0, -60, 0);
     {
-      const trace = (listes, c, z) => { const l = lignes(listes, profil, c); l.position.z = z; return l; };
-      const front = lisse([[-0.5, 0.86], [-0.635, 0.69], [-0.71, 0.49], [-0.722, 0.33], [-0.69, 0.2], [-0.728, 0.085], [-0.79, -0.03], [-0.852, -0.13], [-0.893, -0.2], [-0.885, -0.243], [-0.838, -0.268], [-0.768, -0.28], [-0.727, -0.302]], 90);
-      const haut = lisse([[-0.727, -0.302], [-0.722, -0.355], [-0.742, -0.405], [-0.792, -0.447], [-0.804, -0.473], [-0.782, -0.494], [-0.72, -0.5]], 36), bas = lisse([[-0.72, -0.514], [-0.762, -0.522], [-0.785, -0.552], [-0.766, -0.594], [-0.708, -0.624], [-0.69, -0.662]], 36);
-      const menton = lisse([[-0.69, -0.662], [-0.702, -0.73], [-0.706, -0.8], [-0.674, -0.868], [-0.596, -0.908], [-0.48, -0.895], [-0.34, -0.855], [-0.255, -0.9]], 44), cou = lisse([[-0.255, -0.9], [-0.215, -1.1], [-0.2, -1.35], [-0.215, -1.56], [-0.34, -1.74], [-0.64, -1.87], [-0.96, -1.98], [-1.12, -2.45]], 50);
-      const dos = lisse([[1.55, -2.45], [1.35, -1.98], [0.9, -1.72], [0.5, -1.5], [0.34, -1.2], [0.33, -0.7]], 30);
-      surface([...front, ...haut, ...bas, ...menton, ...cou, ...dos, v3(0.4, 0.8, 0)], profil, '#000', 0);
-      trace([front, haut, bas, menton, cou, dos], '#fff', 0.01);
-      // Lèvres : arc bien dessiné, reflet sur la lèvre du bas
-      surface([...lisse([[-0.738, -0.4], [-0.792, -0.447], [-0.804, -0.473], [-0.782, -0.493], [-0.7, -0.499], [-0.6, -0.506]], 24), ...lisse([[-0.6, -0.506], [-0.662, -0.455], [-0.738, -0.4]], 12)], profil, '#d8d8d8', 0.012);
-      surface([...lisse([[-0.6, -0.511], [-0.7, -0.511], [-0.762, -0.522], [-0.785, -0.552], [-0.766, -0.594], [-0.712, -0.617]], 24), ...lisse([[-0.712, -0.617], [-0.65, -0.572], [-0.6, -0.511]], 12)], profil, '#ededed', 0.012);
-      trace([lisse([[-0.757, -0.54], [-0.752, -0.562], [-0.735, -0.578]], 8), lisse([[-0.742, -0.54], [-0.737, -0.56], [-0.722, -0.574]], 8)], '#777', 0.014);
-      // Aile du nez, pommette, mâchoire : traits légers
-      trace([lisse([[-0.808, -0.238], [-0.782, -0.222], [-0.758, -0.246]], 10), lisse([[-0.752, -0.168], [-0.714, -0.188], [-0.704, -0.236], [-0.734, -0.27]], 16)], '#9a9a9a', 0.012);
-      trace([lisse([[-0.36, -0.36], [-0.22, -0.24], [-0.06, -0.16]], 14), lisse([[-0.34, -0.855], [-0.14, -0.76], [0.0, -0.6], [0.05, -0.42]], 24), lisse([[-0.1, -0.98], [-0.02, -1.3], [-0.12, -1.66]], 20)], '#4c4c4c', 0.012);
-      // Œil mi-clos : iris, paupière ourlée, cils recourbés, sourcil effilé
-      surface(suite(20, i => v3(-0.578 + Math.cos(i * Math.PI / 10) * 0.024, Math.min(0.118, 0.077 + Math.sin(i * Math.PI / 10) * 0.05), 0)), profil, '#b0b0b0', 0.012);
-      surface(suite(16, i => v3(-0.585 + Math.cos(i * Math.PI / 8) * 0.011, 0.08 + Math.sin(i * Math.PI / 8) * 0.026, 0)), profil, '#000', 0.0125);
-      surface([...lisse([[-0.632, 0.082], [-0.585, 0.13], [-0.49, 0.137], [-0.39, 0.098], [-0.27, 0.075]], 24), ...lisse([[-0.27, 0.075], [-0.39, 0.08], [-0.49, 0.114], [-0.575, 0.112], [-0.632, 0.082]], 24)], profil, '#fff', 0.013);
-      trace([lisse([[-0.6, 0.026], [-0.52, 0.018], [-0.42, 0.045], [-0.34, 0.082]], 18), lisse([[-0.628, 0.142], [-0.565, 0.186], [-0.47, 0.187], [-0.36, 0.14]], 20)], '#bdbdbd', 0.013);
-      trace([...suite(15, i => { const u = i / 14, x = mix(-0.63, -0.36, u), y = 0.09 + 0.042 * Math.sin(Math.PI * Math.min(1, u * 1.25 + 0.05)) * (1 - 0.35 * u), l = mix(1, 0.62, u); return lisse([[x, y], [x - 0.062 * l, y - 0.002], [x - 0.115 * l, y + 0.032 * l], [x - 0.142 * l, y + 0.082 * l]], 12); }), ...suite(9, i => { const x = mix(-0.59, -0.42, i / 8), y = 0.024 + 0.012 * Math.max(0, i - 5) / 3; return lisse([[x, y], [x - 0.018, y - 0.022], [x - 0.042, y - 0.032]], 5); })], '#fff', 0.013);
-      surface([...lisse([[-0.668, 0.3], [-0.57, 0.368], [-0.44, 0.39], [-0.3, 0.352], [-0.15, 0.262]], 26), ...lisse([[-0.15, 0.262], [-0.3, 0.337], [-0.44, 0.363], [-0.57, 0.334], [-0.668, 0.3]], 26)], profil, '#cfcfcf', 0.012);
-      // Coupe courte, volume sur le dessus, mèches ramenées derrière l'oreille
-      const bordA = lisse([[-0.5, 0.86], [-0.4, 0.69], [-0.28, 0.47], [-0.2, 0.28], [-0.09, 0.17], [0.05, 0.14], [0.13, 0.02], [0.12, -0.16], [0.15, -0.4], [0.23, -0.64], [0.34, -0.88]], 140), bordB = lisse([[-0.5, 0.86], [-0.47, 1.0], [-0.24, 1.2], [0.16, 1.29], [0.55, 1.15], [0.8, 0.85], [0.89, 0.45], [0.82, 0.05], [0.68, -0.32], [0.5, -0.64], [0.34, -0.88]], 140);
-      surface([...bordA, ...bordB.slice().reverse()], profil, '#161616', 0.016);
-      const brin = u => bordA.map((q, k) => q.clone().lerp(bordB[k], Math.min(1, Math.max(0, u + 0.05 * Math.sin(k * 0.045 + u * 11) * Math.sin(u * Math.PI)))));
-      for (const [c, f] of [['#555', i => i % 4 === 1 || i % 4 === 3], ['#8c8c8c', i => i % 4 === 2], ['#e2e2e2', i => i % 4 === 0 && Math.sin(i * 0.5) > -0.2]]) trace(suite(57, i => i).filter(f).map(i => brin(i / 56)), c, 0.018);
-      trace([bordA, bordB], '#fff', 0.02);
-      // Quelques mèches libres sur le dessus, la tempe et la nuque
-      trace([[[-0.3, 1.15], [-0.05, 1.29], [0.25, 1.32]], [[0.3, 1.26], [0.52, 1.2], [0.72, 1.02]], [[0.3, -0.7], [0.36, -0.86], [0.33, -0.99]], [[0.4, -0.72], [0.45, -0.88], [0.43, -0.98]], [[-0.16, 0.24], [-0.13, 0.08], [-0.15, -0.06]]].map(l => lisse(l, 20)), '#bbb', 0.02);
-      // Oreille
-      const oreille = lisse([[-0.045, -0.02], [-0.01, 0.075], [0.065, 0.085], [0.105, 0.0], [0.075, -0.12], [0.03, -0.2], [0.012, -0.275], [-0.03, -0.285], [-0.045, -0.2], [-0.03, -0.11], [-0.045, -0.02]], 60);
-      surface(oreille, profil, '#000', 0.021); trace([oreille, lisse([[-0.01, 0.0], [0.03, 0.045], [0.068, 0.0], [0.045, -0.1], [0.005, -0.16]], 20)], '#d0d0d0', 0.022);
-      // Large boucle ronde
-      surface(cercle(0.115, 40, -0.01, -0.365), profil, '#3a3a3a', 0.0225); trace([cercle(0.115, 40, -0.01, -0.365), cercle(0.106, 40, -0.01, -0.365), lisse([[-0.08, -0.33], [-0.05, -0.29], [0.0, -0.275]], 10)], '#fff', 0.023);
-      // Blazer : col, revers cranté, épaule
-      surface([...lisse([[0.56, -1.36], [0.3, -1.46], [0.02, -1.68], [-0.22, -2.0], [-0.36, -2.5]], 30), v3(1.7, -2.5, 0), ...lisse([[1.5, -2.2], [1.36, -1.93], [0.95, -1.68], [0.56, -1.36]], 24)], profil, '#000', 0.013);
-      trace([lisse([[0.56, -1.36], [0.3, -1.46], [0.02, -1.68], [-0.22, -2.0], [-0.36, -2.5]], 30), lisse([[0.56, -1.36], [0.62, -1.5], [0.42, -1.72], [0.3, -1.86]], 20), [v3(0.3, -1.86, 0), v3(0.44, -1.94, 0), v3(0.36, -2.06, 0)], lisse([[0.36, -2.06], [0.12, -2.28], [0, -2.5]], 14), lisse([[1.5, -2.2], [1.36, -1.93], [0.95, -1.68], [0.6, -1.44]], 24), [v3(0.02, -1.68, 0), v3(0.3, -1.86, 0)]], '#e8e8e8', 0.014);
-      trace([lisse([[-0.66, -1.9], [-0.5, -2.2], [-0.38, -2.5]], 14)], '#e8e8e8', 0.014);
+      visageTroisQuarts(profil);
+      const { F, L, trace } = atelier(profil);
+      // Épaule tournée vers nous, blazer, revers
+      const epaule = L([[372, 672], [290, 668], [222, 706], [186, 770], [160, 860]], 40);
+      surface([...epaule, v3(...F([700, 860]), 0), ...L([[560, 860], [500, 790], [446, 730], [400, 690], [372, 672]], 30)], profil, '#000', 0.011); trace([epaule, L([[372, 672], [400, 690], [446, 730], [500, 790], [560, 860]], 30), L([[340, 670], [352, 720], [400, 770], [430, 790], [414, 812], [470, 860]], 30), L([[262, 690], [262, 760], [246, 860]], 20)], '#e8e8e8', 0.0115);
+      surface([...L([[588, 690], [622, 700], [652, 750], [668, 860]], 24), v3(...F([610, 860]), 0)], profil, '#000', 0.011); trace([L([[572, 672], [622, 700], [652, 750], [668, 860]], 24), L([[590, 700], [606, 770], [612, 860]], 20)], '#e8e8e8', 0.0115);
       // Main et cigarette
-      const m = place(new THREE.Group(), profil, 0, 0, 0.1);
+      const m = place(new THREE.Group(), profil, 2.75, 0.12, 0.1);
       forme([[-1.35, -2.7, 0, 0.17], [-1.5, -2.2, 0, 0.13], [-1.58, -1.82, 0, 0.09]], m, '#fff', { recul: 0.01 });
       main(m, v3(-1.58, -1.8, 0), v3(0.12, 1, 0), '#fff', 4.6);
       forme([[-1.42, -1.47, 0.1, 0.015], [-1.6, -1.3, 0.1, 0.015], [-1.82, -1.09, 0.1, 0.015]], m, '#fff', { n: 10, recul: 0.005 }); forme([[-1.82, -1.09, 0.1, 0.015], [-1.88, -1.03, 0.1, 0.013]], m, '#ccc', { n: 10, dedans: '#666', recul: 0.005 });
     }
     finesse = 1;
     // Bouffée : filets qui s'échappent des lèvres, s'élargissent et tournent en volutes
-    profil.rotation.z = -0.07; // menton légèrement levé
-    const bouffee = anime(profil, '#b8b8b8', (t = 0) => suite(16, i => { const e = i / 15 - 0.5, L = 1.7 * doux(borne(t, [0.9, 2.6])), a = 0.35 * doux(borne(t, [2.6, 3.6])); return suite(46, k => { const u = k / 45, x = a + u * (L * (0.72 + 0.28 * Math.abs(Math.sin(i * 2.4))) - a); return v3(-0.79 - x, -0.504 + x * 0.16 + e * (0.02 + x * 0.5) + 0.07 * x * Math.sin(x * 5 - t * 3 + i * 0.5), 0.05 + 0.04 * x * Math.cos(x * 4 - t * 2 + i)); }); }));
-    const filetCig = anime(profil, '#8a8a8a', (t = 0) => suite(3, i => suite(40, k => { const u = k / 39; return v3(-1.88 + Math.sin(u * 8 - t * 2 + i * 0.6) * 0.12 * u, -1.02 + u * 2.6, 0.02); })));
+    const bouffee = anime(profil, '#b8b8b8', (t = 0) => suite(16, i => { const e = i / 15 - 0.5, L = 1.7 * doux(borne(t, [0.9, 2.6])), a = 0.35 * doux(borne(t, [2.6, 3.6])); return suite(46, k => { const u = k / 45, x = a + u * (L * (0.72 + 0.28 * Math.abs(Math.sin(i * 2.4))) - a); return v3(0.2 + x, -0.265 + x * 0.2 + e * (0.02 + x * 0.5) + 0.07 * x * Math.sin(x * 5 - t * 3 + i * 0.5), 0.13 + 0.04 * x * Math.cos(x * 4 - t * 2 + i)); }); }));
+    const M = pts => pts.map(([x, y]) => [900 - x, y]), deuxC = f => [f(q => q), f(M)];
+    const visageFace = (g, o) => {
+      const { L, aplat, trace, regard, levreBas } = atelier(g, o);
+      // Cou, épaules, visage
+      const flanc = [[394, 500], [394, 600], [376, 660], [300, 700], [190, 730], [130, 790], [110, 880]], ovale = [[450, 118], [540, 150], [578, 230], [582, 320], [567, 410], [532, 488], [484, 540], [450, 551], [416, 540], [368, 488], [333, 410], [318, 320], [322, 230], [360, 150], [450, 118]];
+      if (!o) surface([...L(flanc, 50), ...L(M(flanc), 50).reverse()], g, '#000', -0.02); if (!o) trace(deuxC(m => L(m(flanc), 50)), '#fff', -0.018);
+      surface(L(ovale, 120), g, '#000', 0); trace([L(ovale, 160).slice(28, 133)], '#fff', 0.004);
+      if (!o) trace([...deuxC(m => L(m([[414, 560], [424, 640], [440, 700]]), 20)), ...deuxC(m => L(m([[438, 716], [380, 712], [300, 726]]), 20)), L([[424, 528], [450, 534], [476, 528]], 12)], '#5a5a5a', -0.017);
+      // Nez, lèvres, sourcils
+      trace([L([[428, 421], [438, 431], [450, 435], [462, 431], [472, 421]], 20), ...deuxC(m => L(m([[422, 402], [414, 415], [418, 426], [430, 425]]), 14))], '#c8c8c8', 0.005); trace([L([[474, 292], [464, 340], [466, 390]], 16), ...deuxC(m => L(m([[444, 444], [443, 453], [440, 459]]), 6))], '#4f4f4f', 0.005);
+      aplat([[398, 481], [424, 467], [440, 461], [450, 466], [460, 461], [476, 467], [502, 481], [476, 479], [450, 481], [424, 479], [398, 481]], '#cfcfcf', 0.006); atelier(levreBas).aplat([[403, 484], [450, 486], [497, 484], [478, 501], [450, 508], [422, 501], [403, 484]], '#ededed', 0.006);
+      trace([L([[392, 480], [424, 480], [450, 483], [476, 480], [508, 480]], 24)], '#777', 0.007); if (!o) trace([0, 1, 2].map(k => L([[434 + k * 2, 492 + k * 3], [450, 494 + k * 3], [466 - k * 2, 492 + k * 3]], 10)), '#fff', 0.008);
+      for (const m of [q => q, M]) aplat(m([[424, 289], [398, 279], [366, 277], [328, 295], [366, 270], [398, 269], [425, 278], [424, 289]]), '#cfcfcf', 0.006);
+      // Yeux levés vers nous, sous la paupière
+      const h = [[336, 326], [357, 314], [381, 311], [404, 319], [421, 336]], b = [[336, 326], [358, 339], [381, 344], [404, 342], [421, 336]], pli = [[338, 313], [358, 301], [382, 298], [406, 306], [421, 320]];
+      const f = [[334, 329], [358, 340], [381, 344], [404, 343], [423, 338]];
+      regard([true, h, b, -1, [381, 320, 17.5, 18.5], 19, pli], f, -1);
+      return regard([false, M(h).reverse(), M(b).reverse(), 1, [519, 320, 17.5, 18.5], 19, M(pli)], M(f).reverse(), 1); // œil du clin d'œil
+    };
+    // Portrait de la deuxième joueuse : de face, longues ondulations, raie au milieu, tête un peu baissée
+    const visageOndule = (g, o) => {
+      const { L, trace, boucle3, dessus } = atelier(g, o);
+      atelier(o?.arriere ?? g).aplat([[450, 66], [330, 84], [240, 190], [216, 330], [226, 480], [206, 620], [250, 730], [360, 720], [450, 640], [540, 720], [650, 730], [694, 620], [674, 480], [684, 330], [660, 190], [570, 84], [450, 66]], '#101010', -0.03, 140);
+      visageFace(g, o);
+      // Ondulations, du fond vers l'avant ; le côté droit n'est pas l'exact reflet du gauche
+      const remue = (pts, k) => pts.map(([x, y], i) => [x + (i > 1 ? 9 * Math.sin(i * 2.3 + k) : 0), y + (i > 1 ? 14 : 0)]);
+      [[[[446, 70], [330, 80], [240, 186], [220, 330], [240, 430], [202, 530], [226, 620], [186, 690], [160, 664]], 30], [[[450, 72], [350, 88], [274, 190], [254, 310], [282, 405], [238, 495], [266, 590], [226, 676], [250, 736], [286, 722]], 36], [[[452, 78], [378, 104], [314, 190], [298, 290], [322, 385], [284, 470], [314, 560], [280, 648], [306, 712], [340, 690]], 32], [[[453, 84], [398, 122], [346, 200], [324, 290], [338, 380], [312, 462], [350, 550], [328, 632], [360, 684], [386, 660]], 23], [[[454, 90], [420, 134], [374, 196], [338, 262], [322, 340], [334, 420], [318, 490]], 12]]
+        .forEach(([q, l], i) => { boucle3(q, l, Math.max(5, Math.round(l / 2.5)), i); boucle3(remue(M(q), i), l, Math.max(5, Math.round(l / 2.5)), i + 1); });
+      trace([[[440, 70], [350, 56], [280, 100]], [[470, 70], [560, 60], [630, 120]], [[230, 300], [196, 350], [206, 410]], [[676, 330], [706, 390], [690, 440]], [[210, 560], [170, 600], [176, 650]], [[690, 560], [730, 610], [716, 660]], [[456, 92], [500, 170], [540, 260], [534, 350], [550, 420]], [[300, 700], [320, 750], [296, 780]], [[600, 700], [586, 756], [610, 786]]].map(l => L(l, 26)), '#bdbdbd', dessus());
+    };
+    const profil2 = place(new THREE.Group(), scene, 0, -140, 0);
+    {
+      visageOndule(profil2);
+      const { L, trace } = atelier(profil2);
+      // Encolure de la robe
+      trace([0, 8].map(d => L([[250, 712 + d], [330, 772 + d], [450, 792 + d], [570, 772 + d], [650, 712 + d]], 40)), '#e8e8e8', -0.012);
+      profil2.rotation.z = 0.05;
+    }
+    // Portrait de la quatrième joueuse : carré court, blazer, clin d'œil, as qui sort de la pochette
+    const visageCarre = (g, o) => {
+      const { L, trace, boucle3, dessus } = atelier(g, o);
+      atelier(o?.arriere ?? g).aplat([[490, 60], [380, 72], [296, 160], [272, 300], [274, 460], [310, 560], [400, 560], [450, 400], [510, 560], [600, 556], [630, 460], [632, 300], [608, 160], [570, 80], [490, 60]], '#101010', -0.012, 120);
+      const clin = visageFace(g, o);
+      // Carré court : raie sur le côté, pointes rentrées
+      [[[[500, 70], [386, 80], [304, 164], [278, 290], [284, 400], [274, 486], [306, 562], [364, 572]], 27], [[[498, 74], [400, 96], [330, 176], [300, 290], [308, 390], [296, 476], [330, 546], [384, 548]], 26], [[[500, 80], [416, 112], [352, 190], [322, 290], [326, 384], [314, 460], [346, 520], [380, 516]], 21], [[[504, 86], [436, 134], [370, 196], [334, 262], [324, 340], [332, 420], [322, 480]], 14],
+        [[[500, 70], [572, 88], [618, 170], [630, 290], [620, 400], [630, 486], [600, 560], [544, 570]], 24], [[[502, 76], [560, 104], [596, 184], [608, 290], [598, 390], [608, 474], [578, 542], [532, 544]], 22], [[[504, 84], [546, 124], [576, 194], [588, 290], [580, 384], [588, 456], [564, 512]], 15]
+      ].forEach(([q, l], i) => boucle3(q, l, Math.max(5, Math.round(l / 2.4)), i));
+      trace([[[480, 66], [400, 50], [340, 90]], [[520, 66], [590, 70], [630, 130]], [[290, 520], [256, 560], [276, 590]], [[616, 520], [650, 560], [634, 588]], [[508, 90], [470, 170], [410, 226], [372, 250]]].map(l => L(l, 24)), '#bdbdbd', dessus());
+      return clin;
+    };
+    const profil4 = place(new THREE.Group(), scene, 0, -200, 0), as4 = new THREE.Group(), clin4 = visageCarre(profil4);
+    {
+      const { L, F, trace } = atelier(profil4);
+      // Blazer : col et revers crantés, épaules, pochette
+      const tissu = [[376, 640], [330, 680], [240, 712], [150, 752], [104, 820], [90, 940]], revers = [[376, 640], [388, 700], [420, 800], [450, 900]];
+      for (const m of [q => q, M]) { surface([...L(m(tissu), 40), ...L(m([[90, 940], [450, 940], [450, 900]]), 8), ...L(m(revers), 30).reverse()], profil4, '#000', -0.01); trace([L(m(tissu), 40), L(m(revers), 30), L(m([[344, 672], [336, 720], [352, 744]]), 14), L(m([[352, 744], [322, 752], [334, 782]]), 3), L(m([[334, 782], [380, 850], [446, 908]]), 24)], '#f0f0f0', -0.008); }
+      const [px, py] = F([640, 850]); place(as4, profil4, px, py, 0.0); as4.rotation.z = -0.08; carte(as4, 'pique', '#fff', 0.3).position.y = 0.2;
+      const poche = place(new THREE.Group(), profil4, px, py, 0.01); poche.rotation.z = -0.08; surface([v3(-0.22, 0.01, 0), v3(0.22, 0.01, 0), v3(0.22, -0.4, 0), v3(-0.22, -0.4, 0)], poche, '#000', 0); lignes([carre(-0.2, -0.05, 0.2, 0.01, 0.002)], poche, '#fff');
+      profil4.rotation.z = -0.06;
+    }
+
+    // Chaussures dessinées d'après photo, de trois quarts : escarpins vernis et bottes de cuir, talon aiguille, semelle rouge
+    const ecrin = (parent, cx, cy, e, z) => {
+      const g = place(new THREE.Group(), parent, 0, 0, z), { L, aplat, trace } = atelier(g), Q = l => l.map(([x, y]) => [560 + (x - cx) * e, 360 + (y - cy) * e]);
+      return {
+        g, courbe: (l, n = 40) => L(Q(l), n), plat: (l, c, k) => surface(l, g, c, k), tache: (l, c, k) => aplat(Q(l), c, k, 90), trace: (l, c, k) => trace(l, c, k),
+        // Reflet : trois teintes emboîtées, du gris au blanc
+        reflet(l, k, force = 1) { const n = l.length - 1, m = l.slice(0, n).reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n], [0, 0]), h = l.length >> 1; [['#3d3d3d', '#5e5e5e', '#8f8f8f'], ['#5a5a5a', '#a0a0a0', '#f2f2f2']][force].forEach((c, i) => { const r = 1 - i * 0.24; aplat(Q(l.map(([x, y], j) => { const v = l[(n - j + n) % n], mx = (x + v[0]) / 2, my = (y + v[1]) / 2; return [mix(m[0], mix(mx, x, r), 1 - i * 0.1), mix(m[1], mix(my, y, r), 1 - i * 0.1)]; })), c, k + i * 0.0006, 90); }); }
+      };
+    };
+    const entreC = (A, B, k) => A.map((q, i) => q.clone().lerp(B[i], k));
+    const escarpinVerni = (parent, z) => {
+      const { g, courbe, plat, tache, trace, reflet } = ecrin(parent, 262, 226, 1.5, z);
+      const bout = courbe([[88, 387], [104, 372], [134, 352], [164, 332], [187, 317]], 30), proche = courbe([[187, 317], [204, 326], [230, 332], [258, 333], [286, 329], [308, 315], [330, 289], [354, 253], [378, 213], [396, 174], [408, 136], [417, 98], [425, 68], [433, 54]], 90), loin = courbe([[187, 317], [206, 311], [230, 294], [262, 256], [298, 208], [334, 160], [366, 114], [388, 80], [406, 60], [420, 53], [433, 54]], 90);
+      const arriere = courbe([[433, 54], [447, 65], [461, 88], [472, 117], [476, 144], [472, 168], [461, 190]], 40), cambre = courbe([[461, 190], [442, 199], [424, 210], [411, 243], [397, 288], [383, 332], [370, 362], [354, 379], [328, 387], [270, 391], [190, 395], [130, 396], [98, 393], [88, 387]], 100);
+      // Talon aiguille : dos noir, face avant rouge
+      const talonAr = courbe([[474, 158], [464, 192], [455, 224], [448, 270], [443, 318], [441, 367]], 50), talonAv = courbe([[424, 208], [425, 236], [428, 280], [430, 324], [430, 367]], 50);
+      plat([...talonAr, ...talonAv.slice().reverse()], '#0e0e0e', 0); plat([...entreC(talonAr, talonAv, 0.3).slice(11), ...talonAv.slice(4).reverse()], SEMELLE, 0.001); trace([talonAr, talonAv.slice(6), [talonAr.at(-1), talonAv.at(-1)]], '#fff', 0.002); trace([entreC(talonAr, talonAv, 0.3).slice(6)], '#777', 0.002); trace([entreC(talonAr, talonAv, 0.14).slice(10, 46)], '#a8a8a8', 0.0025);
+      // Semelle rouge, visible sous l'avant-pied et la cambrure
+      tache([[424, 210], [411, 243], [397, 288], [383, 332], [370, 362], [354, 379], [328, 387], [270, 391], [190, 395], [130, 396], [98, 393], [128, 401], [190, 401], [270, 399], [334, 395], [364, 385], [380, 364], [393, 332], [406, 288], [418, 246], [430, 214], [424, 210]], SEMELLE, 0.001);
+      // Doublure claire
+      plat([...loin, ...proche.slice().reverse()], '#4a4a4a', 0.002); trace([0.2, 0.4, 0.6, 0.8].map(k => entreC(loin, proche, k).slice(6, 86)), '#6d6d6d', 0.0025);
+      // Cuir verni
+      plat([...bout, ...proche, ...arriere, ...cambre], '#0e0e0e', 0.003);
+      reflet([[424, 84], [417, 120], [408, 156], [394, 192], [374, 232], [352, 268], [334, 296], [346, 298], [366, 272], [392, 232], [414, 196], [440, 160], [430, 146], [430, 112], [424, 84]], 0.004);
+      reflet([[108, 377], [138, 359], [168, 341], [184, 327], [180, 341], [206, 343], [246, 346], [282, 341], [250, 353], [206, 354], [160, 362], [108, 377]], 0.004);
+      reflet([[300, 338], [326, 314], [340, 306], [336, 326], [318, 350], [296, 372], [276, 380], [288, 362], [284, 350], [300, 338]], 0.004, 0);
+      reflet([[449, 82], [459, 102], [465, 126], [464, 146], [457, 128], [452, 106], [449, 82]], 0.004); reflet([[412, 226], [402, 262], [390, 300], [378, 334], [384, 300], [396, 260], [412, 226]], 0.004, 0);
+      trace([bout, proche, arriere, cambre.slice(16)], '#fff', 0.007); trace([loin], '#e0e0e0', 0.007);
+      // Piqûre le long du décolleté
+      const piqure = courbe([[184, 322], [203, 331], [230, 337], [259, 338], [289, 334], [312, 319], [335, 292], [359, 256], [383, 216], [401, 176], [413, 137], [422, 99], [430, 70]], 150); trace(piqure.filter((_, i) => i % 2 === 0).slice(0, -1).map((q, i) => [q, piqure[i * 2 + 1]]), '#9a9a9a', 0.007);
+      return g;
+    };
+    const botteCuir = (parent, z) => {
+      const { g, courbe, plat, tache, trace, reflet } = ecrin(parent, 300, 390, 1.45, z);
+      const ar = courbe([[232, 82], [238, 150], [247, 230], [257, 310], [266, 380], [268, 420], [258, 456], [250, 484], [252, 508]], 90), av = courbe([[394, 88], [392, 150], [387, 230], [379, 310], [371, 370], [366, 420], [368, 470], [378, 526], [398, 576]], 90), pied = courbe([[398, 576], [418, 608], [442, 640], [462, 666], [471, 683]], 30), dessousB = courbe([[471, 683], [458, 689], [430, 687], [400, 675], [370, 650], [344, 614], [320, 576], [298, 546], [276, 526], [252, 508]], 80);
+      // Talon aiguille
+      const ta = courbe([[250, 490], [249, 530], [254, 590], [259, 640], [262, 676]], 40), tv = courbe([[300, 547], [284, 562], [276, 600], [272, 640], [271, 676]], 40);
+      plat([...ta, ...tv.slice().reverse()], '#0e0e0e', 0); plat([...entreC(ta, tv, 0.62).slice(4), ...tv.slice(2).reverse()], SEMELLE, 0.001); trace([ta, tv, [ta.at(-1), tv.at(-1)]], '#fff', 0.002); trace([entreC(ta, tv, 0.22).slice(5, 38)], '#a8a8a8', 0.002);
+      tache([[298, 546], [320, 576], [344, 614], [370, 650], [400, 675], [430, 687], [458, 689], [471, 683], [460, 695], [428, 695], [395, 684], [362, 659], [335, 622], [310, 582], [290, 552], [298, 546]], SEMELLE, 0.001);
+      // Tige, puis ouverture et doublure
+      const bordB = courbe([[232, 82], [250, 93], [300, 99], [350, 98], [394, 88]], 40), bordH = courbe([[232, 82], [262, 70], [312, 66], [362, 71], [394, 88]], 40);
+      plat([...bordB, ...av, ...pied, ...dessousB, ...ar.slice().reverse()], '#0e0e0e', 0.003); plat([...bordH, ...bordB.slice().reverse()], '#4a4a4a', 0.0032); trace([0.35, 0.65].map(k => entreC(bordH, bordB, k)), '#707070', 0.0034);
+      // Galbe : fines lignes qui suivent la jambe
+      trace([0.05, 0.1, 0.8, 0.86, 0.91, 0.95].map(k => entreC(ar, av, k).slice(5, 80)), '#3a3a3a', 0.0036);
+      // Reflets du cuir
+      reflet([[318, 118], [326, 180], [330, 250], [328, 320], [318, 384], [308, 330], [306, 250], [308, 180], [318, 118]], 0.004); reflet([[366, 116], [368, 190], [363, 270], [355, 340], [355, 270], [359, 190], [366, 116]], 0.004, 0); reflet([[252, 130], [260, 210], [270, 300], [276, 370], [266, 310], [256, 220], [252, 130]], 0.004, 0);
+      reflet([[300, 424], [326, 414], [352, 422], [340, 438], [316, 446], [298, 440], [300, 424]], 0.004); reflet([[312, 478], [336, 470], [354, 486], [352, 520], [340, 540], [330, 510], [312, 478]], 0.004, 0);
+      reflet([[362, 540], [382, 566], [404, 602], [430, 640], [452, 668], [426, 656], [398, 622], [374, 580], [362, 540]], 0.004); reflet([[262, 462], [274, 474], [280, 500], [270, 502], [260, 486], [262, 462]], 0.004);
+      // Plis souples de la cheville
+      trace([[[366, 400], [344, 410], [318, 408], [300, 398]], [[367, 440], [346, 454], [316, 460], [296, 452]], [[368, 462], [350, 470], [330, 468]], [[372, 500], [356, 496], [344, 482]], [[266, 404], [284, 414], [294, 430]], [[262, 446], [280, 444], [294, 456]], [[384, 548], [364, 546], [346, 556], [336, 572]], [[394, 572], [376, 576], [364, 590]]].map(l => courbe(l, 22)), '#8a8a8a', 0.0062);
+      // Couture de côté, piquée
+      const cout = courbe([[284, 98], [289, 190], [294, 290], [296, 380], [292, 450], [292, 500], [300, 546]], 200); trace([cout], '#5c5c5c', 0.0062); trace(suite(66, i => [cout[i * 3].clone().add(v3(0.012, 0, 0)), cout[i * 3 + 2].clone().add(v3(0.012, 0, 0))]), '#b5b5b5', 0.0062);
+      trace([ar, av, pied, dessousB, bordB, bordH], '#fff', 0.007); trace([courbe([[233, 90], [251, 101], [300, 107], [350, 106], [394, 96]], 40)], '#9a9a9a', 0.007);
+      return g;
+    };
+    const paire = (y, modele, dx, dy, e) => {
+      const g = place(new THREE.Group(), scene, 0, y, 0); modele(g, 0.05); const b = modele(g, -0.05); b.position.x = dx; b.position.y = dy; b.scale.setScalar(e); return g;
+    };
+    const profil4Bas = as4.position.y;
+    const planBottes = paire(-160, botteCuir, -0.78, 0.12, 0.97), planEscarpins = paire(-180, escarpinVerni, -0.24, 0.17, 0.97);
+    // Portrait de la troisième joueuse : profil, chignon flou, regard au loin
+    const visageProfil = (g, o) => {
+      const { L, F, aplat, trace, boucle3, levreBas, dessus } = atelier(g, o), plat = (l, c, z, ou = g) => surface(l, ou, c, z);
+      const visageP = L([[596, 168], [636, 200], [660, 246], [667, 284], [658, 314], [668, 342], [688, 376], [708, 405], [710, 416], [698, 425], [676, 430], [665, 437]], 90), haut = L([[665, 437], [662, 450], [669, 461], [682, 470], [684, 477], [674, 483], [658, 484]], 36), bas = L([[658, 488], [672, 490], [679, 499], [673, 512], [657, 519], [652, 530]], 36), menton = L([[652, 530], [660, 550], [659, 572], [644, 591], [616, 599], [580, 592], [548, 582]], 44);
+      const gorge = L([[548, 582], [543, 630], [552, 690], [596, 728], [670, 752], [760, 800], [790, 880]], 50), dosC = L([[336, 470], [338, 560], [322, 640], [262, 694], [160, 728], [90, 780], [60, 880]], 50);
+      plat([...visageP, ...haut, ...bas, ...menton, ...(o ? L([[548, 582], [500, 556], [462, 516], [440, 462], [336, 470]], 30) : [...gorge, ...dosC.slice().reverse()]), ...L([[336, 470], [380, 260], [500, 170], [596, 168]], 20)], '#000', 0);
+      trace([visageP, haut, bas, menton, ...(o ? [] : [gorge, dosC])], '#fff', 0.004);
+      // Mâchoire, cou, clavicules, pommette
+      trace([L([[548, 582], [500, 556], [462, 516], [446, 462]], 30), L([[585, 445], [548, 420], [508, 410]], 14), ...(o ? [] : [L([[440, 490], [470, 590], [530, 690]], 24), L([[552, 712], [480, 728], [400, 722]], 20), L([[582, 742], [640, 760], [700, 786]], 16)])], '#5a5a5a', 0.005);
+      // Nez et lèvres
+      trace([L([[690, 419], [680, 412], [671, 419]], 10), L([[664, 392], [653, 402], [655, 418], [666, 426]], 16)], '#b5b5b5', 0.006);
+      aplat([[666, 459], [682, 470], [684, 477], [674, 482], [650, 483], [622, 487], [640, 473], [666, 459]], '#cfcfcf', 0.006); aplat([[622, 489], [650, 488], [672, 490], [679, 499], [673, 511], [658, 517], [640, 506], [622, 489]], '#ededed', 0.006);
+      trace([L([[668, 495], [667, 502], [661, 507]], 8), L([[616, 484], [612, 490], [616, 496]], 6)], '#777', 0.007);
+      // Œil, regard au loin, paupière lourde
+      const ouvert = place(new THREE.Group(), g), ferme = place(new THREE.Group(), g); ferme.visible = false; atelier(ferme, o).oeilFerme([[572, 336], [600, 344], [624, 346], [645, 341]], 1); o?.yeux.push([ouvert, ferme]);
+      plat(suite(30, i => v3(...F([634 + Math.cos(i * Math.PI / 15) * 6.5, Math.max(324, 332 + Math.sin(i * Math.PI / 15) * 11)]), 0)), '#8a8a8a', 0.006, ouvert); plat(suite(20, i => v3(...F([636 + Math.cos(i * Math.PI / 10) * 3, 331 + Math.sin(i * Math.PI / 10) * 6]), 0)), '#000', 0.007, ouvert); plat(suite(12, i => v3(...F([637 + Math.cos(i * Math.PI / 6) * 1.5, 328 + Math.sin(i * Math.PI / 6) * 1.8]), 0)), '#fff', 0.008, ouvert);
+      atelier(ouvert).aplat([[646, 329], [632, 318], [610, 316], [586, 326], [562, 335], [588, 331], [610, 323], [630, 324], [646, 329]], '#fff', 0.008);
+      trace([L([[641, 343], [622, 346], [598, 341], [578, 332]], 20), L([[644, 316], [628, 306], [606, 305], [582, 315]], 20)], '#a8a8a8', 0.008, ouvert);
+      trace([...suite(16, i => { const u = i / 15, x = mix(646, 584, u), y = 328 - 10 * Math.sin(Math.PI * Math.min(1, u * 1.1 + 0.06)), l = mix(1, 0.5, u); return L([[x, y], [x + 14 * l, y - 1], [x + 25 * l, y - 8 * l], [x + 30 * l, y - 18 * l]], 10); }), ...suite(8, i => { const x = mix(638, 604, i / 7); return L([[x, 344], [x + 5, 349], [x + 10, 351]], 5); })], '#f0f0f0', 0.009, ouvert);
+      aplat([[656, 294], [634, 280], [604, 275], [574, 281], [546, 297], [574, 286], [604, 283], [632, 289], [656, 294]], '#cfcfcf', 0.006);
+      // Chignon : boucles enroulées, derrière puis devant
+      aplat([[596, 168], [530, 108], [440, 80], [350, 92], [280, 130], [230, 118], [150, 150], [110, 230], [135, 320], [210, 370], [280, 400], [336, 500], [400, 455], [440, 370], [520, 320], [575, 240], [596, 168]], '#101010', 0.01, 120);
+      [[[[300, 180], [240, 110], [150, 130], [100, 210], [120, 300], [180, 340]], 26], [[[300, 340], [220, 380], [140, 330], [120, 250], [160, 180]], 26], [[[310, 250], [270, 150], [190, 140], [140, 200], [160, 280], [220, 310], [270, 280]], 24], [[[300, 300], [230, 330], [170, 290], [170, 220], [220, 185], [260, 220], [240, 260]], 20],
+        // Cheveux tirés vers le chignon
+        [[[404, 452], [366, 440], [322, 404], [282, 340], [250, 300]], 20], [[[352, 505], [330, 470], [304, 420], [272, 350], [230, 300]], 17], [[[446, 352], [400, 374], [344, 376], [294, 330], [240, 280]], 20], [[[512, 345], [450, 330], [370, 330], [304, 312], [230, 260]], 22], [[[548, 305], [476, 294], [390, 288], [308, 282], [230, 240]], 23], [[[574, 258], [494, 240], [392, 236], [304, 250], [220, 220]], 23], [[[590, 214], [504, 186], [396, 182], [302, 214], [220, 200]], 23], [[[598, 182], [506, 136], [396, 134], [300, 176], [226, 180]], 22], [[[594, 166], [510, 98], [396, 88], [300, 136], [240, 156]], 18],
+        [[[604, 192], [548, 176], [440, 158], [320, 196]], 13], [[[588, 238], [530, 216], [430, 208], [310, 230]], 13], [[[566, 284], [510, 270], [420, 262], [310, 266]], 13], [[[534, 326], [480, 312], [400, 308], [310, 298]], 12], [[[482, 352], [430, 352], [370, 352], [300, 322]], 11],
+        [[[290, 220], [236, 170], [176, 196], [168, 262], [214, 296], [256, 268], [244, 226], [214, 226]], 15]
+      ].forEach(([q, l], i) => boucle3(q, l, Math.max(5, Math.round(l / 2.4)), i));
+      // Mèches échappées
+      trace([[[572, 252], [592, 320], [574, 390], [582, 450], [570, 480]], [[566, 262], [580, 330], [564, 400], [566, 440]], [[340, 500], [318, 560], [334, 620], [320, 660]], [[352, 508], [346, 570], [358, 610]], [[430, 450], [424, 520], [436, 580], [428, 640]], [[150, 150], [110, 110], [130, 70]], [[210, 120], [200, 70], [240, 50]], [[110, 260], [60, 280], [50, 340]], [[140, 320], [100, 380], [116, 440]], [[190, 360], [170, 420], [186, 470]], [[470, 84], [430, 56], [370, 60]], [[560, 130], [540, 96], [490, 78]]].map(l => L(l, 30)), '#bdbdbd', dessus());
+      // Oreille et créole
+      const z = dessus() + 0.002, oreille = L([[434, 452], [414, 430], [404, 392], [414, 358], [440, 350], [460, 366], [460, 392], [450, 412], [448, 440], [434, 452]], 60);
+      plat(oreille, '#000', z); trace([oreille, L([[446, 366], [426, 366], [418, 392], [428, 420]], 20), L([[448, 384], [436, 390], [438, 406]], 12)], '#d5d5d5', z + 0.001);
+      trace([[24, 24], [21, 21]].map(([q]) => suite(41, i => v3(...F([436 + Math.cos(i * Math.PI / 20) * q * 0.8, 476 + Math.sin(i * Math.PI / 20) * q]), 0))), '#fff', z + 0.001);
+    };
+    const profil3 = place(new THREE.Group(), scene, 0, -120, 0);
+    {
+      visageProfil(profil3);
+      const { L, F, trace } = atelier(profil3);
+      // Chaîne fine et encolure de la robe
+      trace([L([[350, 660], [420, 744], [500, 778], [556, 742], [566, 706]], 40), suite(17, i => v3(...F([500 + Math.cos(i * Math.PI / 8) * 7, 787 + Math.sin(i * Math.PI / 8) * 9]), 0))], '#ddd', 0.006);
+      trace([L([[214, 712], [300, 780], [430, 826], [560, 826], [660, 790], [700, 764]], 40), L([[210, 718], [298, 788], [430, 835], [562, 835], [664, 798], [706, 768]], 40)], '#e8e8e8', 0.006);
+    }
+    // Dans le salon, chaque joueuse porte le visage de son gros plan, tourné vers la caméra.
+    // Le visage passe devant le buste et le fond des cheveux derrière le cou, sans changer de taille apparente.
+    const teteDessinee = (f, dessin, ax, ay, bx, by) => {
+      const TAILLE = 0.19, o = { moyens: [], fins: [], yeux: [], levres: [], arriere: new THREE.Group() }, pivot = place(new THREE.Group(), f.cou), devantT = place(new THREE.Group(), pivot), derriere = place(new THREE.Group(), pivot), g = new THREE.Group(), q = new THREE.Quaternion(), p = v3(0, 0, 0);
+      const cale = [(560 - ax) / 330, (ay - 360) / 330]; place(g, devantT, ...cale, 0); place(o.arriere, derriere, ...cale, 0);
+      dessin(g, o);
+      let sens = 1;
+      f.tete = {
+        cligne(k) { o.yeux.forEach(([a, b]) => { a.visible = !k; b.visible = k; }); },
+        clin(n) { o.yeux.forEach(([a, b], i) => { a.visible = i !== n; b.visible = i === n; }); },
+        parle(k) { o.levres.forEach(l => { l.position.y = k ? -0.05 : 0; }); },
+        tourne(k) { sens = k; },
+        bouche: () => g.localToWorld(v3((bx - 560) / 330, (360 - by) / 330, 0)),
+        oriente() {
+          f.cou.updateWorldMatrix(true, false); f.cou.getWorldPosition(p);
+          const d = camera.position.distanceTo(p), vers = camera.position.clone().sub(p).applyQuaternion(camera.quaternion.clone().invert()).normalize(), e = f.cou.getWorldScale(v3(0, 0, 0)).x;
+          pivot.quaternion.copy(f.cou.getWorldQuaternion(q).invert()).multiply(camera.quaternion);
+          for (const [c, z] of [[devantT, 0.13], [derriere, -0.1]]) { const k = TAILLE * (d - z) / d; c.position.copy(vers).multiplyScalar(z / e); c.scale.set(sens * k, k, k); c.rotation.z = f.cou.rotation.z; }
+          const part = TAILLE * e * 1.35 / (2 * d * Math.tan(camera.fov * Math.PI / 360)); // hauteur du visage dans l'image
+          o.moyens.forEach(m => { m.visible = part > 0.15; }); o.fins.forEach(m => { m.visible = part > 0.33; });
+          pivot.updateWorldMatrix(false, true);
+        }
+      };
+    };
+    teteDessinee(F1, visageTroisQuarts, 505, 330, 600, 450); teteDessinee(F2, visageOndule, 450, 335, 450, 484); teteDessinee(F3, visageProfil, 455, 385, 670, 486); teteDessinee(F4, visageCarre, 450, 335, 450, 484);
+    const filetCig = anime(profil, '#8a8a8a', (t = 0) => suite(3, i => suite(40, k => { const u = k / 39; return v3(0.87 + Math.sin(u * 8 - t * 2 + i * 0.6) * 0.12 * u, -0.9 + u * 2.6, 0.12); })));
 
     // Yeux de la deuxième joueuse, en très gros plan
     const yeux2 = place(new THREE.Group(), scene, 0, -80, 0), eclats = [];
-    const lp = (pts, x) => { let i = 1; while (i < pts.length - 1 && x > pts[i][0]) i++; const [a, b] = [pts[i - 1], pts[i]]; return mix(a[1], b[1], Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])))); };
     const PH = lisse([[-0.66, -0.12], [-0.5, 0.05], [-0.2, 0.235], [0.12, 0.265], [0.42, 0.18], [0.7, 0.09]], 60).map(q => [q.x, q.y]), PB = lisse([[-0.66, -0.12], [-0.45, -0.15], [-0.1, -0.215], [0.25, -0.19], [0.5, -0.06], [0.7, 0.09]], 60).map(q => [q.x, q.y]);
     const oeil = (s, k, gx, gy) => { // s : côté ; k : fermeture ; gx, gy : regard
       const P = (x, y) => v3(s * (0.98 + x), y, 0), bas = x => lp(PB, x), haut = x => mix(lp(PH, x), bas(x), k), X = i => mix(-0.66, 0.7, i / 40), cx = 0.02 + gx * s, cy = 0.035 + gy, bord = (x, y) => P(x, Math.min(haut(x), Math.max(bas(x), y)));
@@ -766,7 +985,7 @@
     ];
     const parleur = (t, qui) => { const r = REPLIQUES.find(r => r[3] === qui && t >= r[0] && t < Math.min(r[1], r[0] + r[2].length * 0.065 + 0.2)); return r ? Math.abs(Math.sin((t - r[0]) * 13)) : 0; };
     const toile = document.getElementById('textes'), ctx2 = toile.getContext('2d'), POLICE = 'Limelight, Broadway, "Gill Sans MT", Futura, sans-serif';
-    const bouches = { pozzo: () => teteP.localToWorld(v3(1.3, -0.5, 1.2)), fumeuse: () => F1.tete.g.localToWorld(v3(0.06, -0.06, 0.09)), debout: () => F4.tete.g.localToWorld(v3(-0.05, -0.07, 0.09)), vieux: () => vieux.tete.g.localToWorld(v3(-0.08, -0.07, 0.1)) };
+    const bouches = { pozzo: () => teteP.localToWorld(v3(1.3, -0.5, 1.2)), fumeuse: () => F1.tete.bouche(), debout: () => F4.tete.bouche(), vieux: () => vieux.tete.g.localToWorld(v3(-0.08, -0.07, 0.1)) };
     const PLACES = { pozzo: [0.77, 0.15], fumeuse: [0.72, 0.2], debout: [0.3, 0.17], vieux: [0.27, 0.17] };
     function dessineTextes(t) {
       const w = toile.width, h = toile.height, c = ctx2, u = Math.min(h, w * 0.8);
@@ -810,22 +1029,23 @@
     scene.updateMatrixWorld(true);
     const PLANS = [
       [T.salon, [0.6, 4.3, 6.1], [0, 2.9, -6], [0.1, 1.9, 3.9], [0, 1.25, -1.6]],
-      [T.fume, [-0.45, -60.3, 5.2], [-0.45, -60.3, 0], [-0.5, -59.95, 4.1], [-0.5, -59.95, 0]],
+      [T.fume, [0.1, -60.12, 4.1], [0.1, -60.12, 0], [0.08, -59.98, 3.3], [0.08, -59.98, 0]],
       // Portraits, façon photo de studio des années 30 : visage et épaules
-      [T.portrait2, devant(F2, 1.12, -0.5, 0.03), visage(F2, -0.05), devant(F2, 0.88, -0.22, 0.02), visage(F2, -0.02)],
+      [T.portrait2, [-0.33, -140.1, 4.2], [-0.33, -140.1, 0], [-0.33, -139.98, 3.1], [-0.33, -139.98, 0]],
       [T.yeux, [0, -79.85, 4], [0, -79.85, 0], [0, -79.88, 3.1], [0, -79.88, 0]],
-      [T.portrait3, devant(F3, 1.12, 0.5, 0.03), visage(F3, -0.05), devant(F3, 0.88, 0.22, 0.02), visage(F3, -0.02)],
+      [T.portrait3, [-0.35, -120.18, 4.3], [-0.35, -120.18, 0], [-0.22, -120.08, 3.5], [-0.22, -120.08, 0]],
       [T.rouge, [0, -100.02, 3.9], [0, -100.02, 0], [0, -100, 3.2], [0, -100, 0]],
       [T.complices, [0.25, 1.5, 0.1], [0.02, 1.34, -1.6], [-0.1, 1.48, -0.1], [0.02, 1.36, -1.6]],
-      [T.bottes, [-0.85, 0.2, 0.42], [-1.3, 0.08, -0.08], [-0.76, 0.42, 0.62], [-1.37, 0.23, -0.12]],
-      [T.escarpins, [0.8, 0.2, -0.62], [1.47, 0.07, -0.82], [0.95, 0.22, -0.32], [1.47, 0.08, -0.8]],
-      [T.debout, devant(F4, 3.3, 0.8, -0.75), visage(F4, -0.87), devant(F4, 1.15, 0.12, 0), visage(F4, -0.1)],
+      [T.bottes, [0, -160.75, 2.9], [0, -160.75, 0], [-0.3, -159.95, 4.4], [-0.3, -159.95, 0]],
+      [T.escarpins, [0.1, -180, 2.9], [0.1, -180, 0], [-0.08, -179.96, 3.5], [-0.08, -179.96, 0]],
+      [T.debout, devant(F4, 3.3, 0.7, -0.75), visage(F4, -0.87), devant(F4, 2.9, 0.45, -0.7), visage(F4, -0.8)],
+      [T.portrait4, [-0.33, -200.4, 4.6], [-0.33, -200.4, 0], [-0.33, -200.25, 4.0], [-0.33, -200.25, 0]],
       [T.toc, [0.1, 1.75, 3.1], [0, 1.2, -1.4], [0.1, 1.75, 2.9], [0, 1.2, -1.4]],
       [T.porte, [0, 0.16, 1.7], [0, 1.85, AV], [0, 0.1, 3.4], [0, 1.6, AV - 0.7]],
       [T.sourit[0] - 0.1, [0, 0.1, 3.5], [0, 1.42, AV - 0.7], [0, 0.1, 3.75], [0, 1.5, AV - 0.7]],
       [T.torse, [0, 0.3, 3.4], [0, 1.2, AV - 0.7], [0, 0.3, 3.7], [0, 1.2, AV - 0.7]],
       [T.moteur[0], [0.35, 0.22, 2.9], [0, 1.3, AV - 0.7], [0.2, 0.22, 2.75], [0, 1.3, AV - 0.7]],
-      [T.bof, devant(F1, 0.95, 0.25, 0.02), visage(F1, 0.02, 0.05), devant(F1, 0.8, 0.2, 0.02), visage(F1, 0.02, 0.05)],
+      [T.bof, devant(F1, 1.05, -0.95, 0.02), visage(F1, 0, 0.06), devant(F1, 0.9, -1, 0.02), visage(F1, 0, 0.06)],
       [T.cb, [-0.5, 0.98, -1.15], [0.38, 1.4, 1.6], [-0.35, 0.95, -0.85], [0.42, 1.42, 1.6]],
       [T.donne, [-2.9, 2.2, 1.9], [0.4, 1.05, 0.3], [-2.4, 2.5, 2.4], [0.4, 1, 0.3]],
       [T.tpe1, [0.5, -19.6, 6.5], [0, -19.8, 0], [0.2, -19.4, 4.6], [0, -19.35, 0]],
@@ -864,22 +1084,23 @@
       [F1, F2, F3, F4].forEach((f, i) => {
         f.tete.cligne((t + i * 1.3) % 3.7 > 3.58);
         f.cou.rotation.set(0.02 * Math.sin(t * 1.1 + i), 0.05 * Math.sin(t * 0.7 + i * 2) - tourne * [0.75, 0.1, -0.1, -0.5][i], [0.05, 0.07, -0.07, -0.15][i]);
-        f.tete.iris.position.x = 0; f.tete.parle(false);
+        f.tete.parle(false); f.tete.tourne(1);
       });
       // Les complices échangent un regard, puis un clin d'œil
       if ((t >= T.complices && t < T.bottes) || t >= T.chauffe) {
         const r = doux(borne(t, [T.complices + 0.4, T.complices + 0.9]));
-        F2.cou.rotation.y = 0.5 * r; F3.cou.rotation.y = -0.5 * r; F2.tete.iris.position.x = 0.006 * r; F3.tete.iris.position.x = -0.006 * r;
-        if (t > T.complices + 1.4 && t < T.complices + 1.7) F3.tete.clin(1);
+        F2.cou.rotation.y = 0.5 * r; F3.cou.rotation.y = -0.5 * r;
+        if (t < T.bottes) F3.tete.tourne(-1); // de profil, face à sa complice
+        if (t > T.complices + 1.4 && t < T.complices + 1.8) F3.tete.clin(0);
       }
-      const seule2 = [[F2, T.portrait2, T.yeux, -0.3], [F3, T.portrait3, T.rouge, 0.3], [F4, T.debout, T.toc, -0.05]].find(q => t >= q[1] && t < q[2]);
-      halo2.visible = !!seule2;
+      const seule2 = [[F4, T.debout, T.portrait4, -0.05]].find(q => t >= q[1] && t < q[2]);
+      halo2.visible = !!seule2; [F2, F3].forEach(f => { let o = f.cou; while (o.parent !== salon && o.parent !== scene) o = o.parent; o.visible = !seule2; }); // le fond du halo les couperait en deux
       if (seule2) {
         const [f, a, b, vers] = seule2, u = doux(borne(t, [a + 0.2, a + 1.1]));
-        f.cou.rotation.set(-0.09, f === F4 ? mix(0.75, 0.14, doux(borne(t, [a, b]))) : mix(-vers * 1.6, vers, u), f === F4 ? -0.11 : 0.09 * Math.sign(vers) * -u); f.tete.cligne(t > a + 0.35 && t < a + 0.5);
+        f.cou.rotation.set(-0.09, f === F4 ? mix(0.7, 0.45, doux(borne(t, [a, b]))) : mix(-vers * 1.6, vers, u), f === F4 ? -0.11 : 0.09 * Math.sign(vers) * -u); f.tete.cligne(t > a + 0.35 && t < a + 0.5);
         halo2.position.copy(f.cou.getWorldPosition(v3(0, 0, 0))); halo2.position.addScaledVector(camera.position.clone().sub(halo2.position).normalize(), -0.45); halo2.quaternion.copy(camera.quaternion); halo2.rotateZ(t * 0.05);
       }
-      profil.visible = t >= T.fume && t < T.portrait2; yeux2.visible = t >= T.yeux && t < T.portrait3;
+      profil.visible = t >= T.fume && t < T.portrait2; yeux2.visible = t >= T.yeux && t < T.portrait3; profil2.visible = t >= T.portrait2 && t < T.yeux; profil3.visible = t >= T.portrait3 && t < T.rouge;
       if (profil.visible) { bouffee.pose(t - T.fume); filetCig.pose(t); }
       bouche3.visible = t >= T.rouge && t < T.complices;
       if (bouche3.visible) {
@@ -887,8 +1108,9 @@
         contour3.pose(k); nu.pose(k); peint.pose(k, x); lueur.pose(k); lueur.o.visible = u > 2;
         tubeRouge.position.copy(levre3(LM, x, k)).add(v3(sort * 1.2, -0.06 - sort * 2, 0.1));
       }
-      asCache.visible = t > T.debout + 1.7 && t < T.as; { const u = doux(borne(t, [T.debout + 1.7, T.debout + 2.05])); asCache.scale.y = Math.max(0.02, u); }
-      if (t > T.debout + 2.15 && t < T.debout + 2.6) F4.tete.clin(0);
+      planBottes.visible = t >= T.bottes && t < T.escarpins; planEscarpins.visible = t >= T.escarpins && t < T.debout; profil4.visible = t >= T.portrait4 && t < T.toc;
+      if (profil4.visible) { const u = t - T.portrait4, k = u > 1.15 && u < 1.7; clin4.ouvert.visible = !k; clin4.ferme.visible = k; as4.position.y = profil4Bas + 0.42 * (doux(borne(u, [0.5, 0.95])) - 1); as4.visible = u > 0.5; }
+      asCache.visible = t >= T.toc && t < T.as; asCache.scale.y = 1;
       if (yeux2.visible) {
         const u = t - T.yeux, k = Math.max(0.1 - 0.1 * doux(borne(u, [0.2, 0.7])), ...[[0, 0.35, 0.35], [1.15, 1.27, 0.12]].map(([a, b, d]) => u < a ? 0 : a ? 1 - Math.min(1, Math.abs(u - b) / d) : 1 - doux(borne(u, [0.05, 0.5])))), gx = 0.09 * (1 - doux(borne(u, [0.55, 0.85])));
         yeuxClairs.pose(k, gx * -1, 0); yeuxGris.pose(k, gx * -1, 0);
@@ -896,7 +1118,8 @@
       }
       if (t >= T.bof && t < T.cb) { F1.cou.rotation.set(0.06, 0.04, 0.09); F1.tete.cligne(t < T.bof + 0.45); F1.tete.parle(parleur(t, 'fumeuse') > 0.45); }
       F4.tete.parle(parleur(t, 'debout') > 0.45);
-      if (t >= T.chauffe) F4.cou.rotation.set(0.04, 0.1, -0.17);
+      if (t >= T.chauffe) F4.cou.rotation.set(0.04, 0.1, -0.12);
+      if (t < T.picon) [F1, F2, F3, F4].forEach(f => f.tete.oriente());
 
       // Pozzo
       pozzo.visible = (t >= T.ouvre[0] && t < T.bof) || enTable || final;
