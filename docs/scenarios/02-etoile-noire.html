@@ -887,11 +887,11 @@
         const ligne = (y0, c0, y1, c1, arc = 2, l = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = mix(-1, 1, i / n), a = Math.abs(u) ** arc; return peau(u * large * l, mix(mix(y0, c0, a), mix(y1, c1, a), k)); });
         // Surprise : la bouche s'arrondit en O
         const rond = (l, r, h) => l.map((q, i) => { const a = Math.PI / 2 * (i / n * 2 - 1); return q.lerp(peau(Math.sin(a) * r, -0.143 + Math.cos(a) * h), surpris); });
-        // Peur : bouche entrouverte, coins tirés vers le bas, dents du haut visibles
-        const tord = (l, y, c) => l.map((q, i) => { const u = i / n * 2 - 1; return q.lerp(peau(u * 0.064, mix(y, c, u * u)), peur); });
+        // Peur : bouche grande ouverte et crispée, coins tirés vers le bas, dents du haut visibles
+        const tord = (l, y, c) => l.map((q, i) => { const u = i / n * 2 - 1; return q.lerp(peau(u * 0.074, mix(y, c, Math.abs(u) ** 3)), peur); });
         const hautExt = rond(ligne(-0.1235, -0.1285, -0.113, -0.126, 2).map((q, i) => (i === n / 2 ? q.add(v3(0, -0.003 * (1 - k), 0)) : q)), 0.041, 0.035), hautInt = rond(ligne(-0.1385, -0.129, -0.124, -0.131, 2.4), 0.03, 0.025), basInt = rond(ligne(-0.1385, -0.129, -0.154, -0.138, 2.4), 0.03, -0.029), basExt = rond(ligne(-0.163, -0.131, -0.168, -0.143, 2.6), 0.041, -0.041);
-        for (const [l, y, c] of [[hautExt, -0.114, -0.142], [hautInt, -0.126, -0.148], [basInt, -0.158, -0.154], [basExt, -0.172, -0.163]]) tord(l, y, c);
-        const dents = tord(ligne(-0.1385, -0.129, -0.139, -0.1345, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), -0.138, -0.15);
+        for (const [l, y, c] of [[hautExt, -0.106, -0.141], [hautInt, -0.119, -0.149], [basInt, -0.177, -0.166], [basExt, -0.192, -0.177]]) tord(l, y, c);
+        const dents = tord(ligne(-0.1385, -0.129, -0.139, -0.1345, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), -0.133, -0.153);
         f.ligne(hautExt, 0.9).ligne(hautInt, 1).ligne(basInt, 1).ligne(basExt, 0.9);
         f.ligne([hautExt[0], hautInt[0], basInt[0], basExt[0]], 0.9).ligne([hautExt[n], hautInt[n], basInt[n], basExt[n]], 0.9);
         // Dents
@@ -941,7 +941,7 @@
         const [k, surpris, peur] = nuance(o), f = new Fil();
         // Épais, presque droits, effilés vers la tempe
         for (const s of [-1, 1]) {
-          const trait = e => [peau(s * mix(0.032, 0.029, k), mix(0.056, 0.047, k) + 0.03 * surpris + 0.036 * peur + e), peau(s * 0.09, mix(0.075, 0.07, k) + 0.04 * surpris + 0.017 * peur + e * 0.9), peau(s * 0.15, mix(0.064, 0.069, k) + 0.026 * surpris - 0.01 * peur + e * 0.1)];
+          const trait = e => [peau(s * mix(0.032, 0.029, k) - 0.008 * peur, mix(0.056, 0.047, k) + 0.03 * surpris + 0.048 * peur + e), peau(s * 0.09, mix(0.075, 0.07, k) + 0.04 * surpris + 0.016 * peur + e * 0.9), peau(s * 0.15, mix(0.064, 0.069, k) + 0.026 * surpris - 0.022 * peur + e * 0.1)];
           for (const e of [0, 0.005, 0.01, 0.015]) f.courbe(trait(e), 1.7);
           f.ligne([trait(0)[0], trait(0.015)[0]], 1.7);
         }
@@ -999,12 +999,12 @@
         const globe = souple(o => {
           const [k, surpris, peur] = nuance(o), oeil = new Fil();
           // Paupière haute abaissée vers le nez : regard plissé ; elle coupe l'iris
-          const paupiere = dx => 0.0135 + 0.013 * (surpris + peur) * (1 - (dx / 0.05) ** 2) + (mix(0.05, 0.075, k) - 0.09 * peur) * dx - 5.5 * dx * dx - k * 0.0025 * (1 - (dx / 0.05) ** 2);
-          const dessous = dx => (mix(-0.02, -0.016, k) - 0.007 * surpris - 0.004 * peur) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
+          const paupiere = dx => 0.0135 + (0.013 * surpris + 0.019 * peur) * (1 - (dx / 0.05) ** 2) + (mix(0.05, 0.075, k) - 0.09 * peur) * dx - 5.5 * dx * dx - k * 0.0025 * (1 - (dx / 0.05) ** 2);
+          const dessous = dx => (mix(-0.02, -0.016, k) - 0.007 * surpris - 0.011 * peur) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
           const surOeil = (dx, dy) => peau(x0 + s * dx, y0 + dy);
           for (const e of [0, 0.003]) oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, paupiere(dx) + e); }), 1);
           oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, dessous(dx)); }), 0.8);
-          for (const r of [0.018 - 0.002 * surpris - 0.004 * peur, 0.007 - 0.002 * surpris - 0.003 * peur]) oeil.ligne(cercle(24, a => { const dx = Math.cos(a) * r; return surOeil(dx, Math.max(dessous(dx), Math.min(paupiere(dx), Math.sin(a) * r))); }), 1, true);
+          for (const r of [0.018 - 0.002 * surpris - 0.005 * peur, 0.007 - 0.002 * surpris - 0.0035 * peur]) oeil.ligne(cercle(24, a => { const dx = Math.cos(a) * r; return surOeil(dx, Math.max(dessous(dx), Math.min(paupiere(dx), Math.sin(a) * r))); }), 1, true);
           oeil.ligne([surOeil(0.044, paupiere(0.044)), surOeil(0.057, paupiere(0.044) + 0.005)], 0.9); // cils
           oeil.ligne(Array.from({ length: 9 }, (_, i) => { const dx = mix(-0.03, 0.045, i / 8); return surOeil(dx, paupiere(dx) + mix(0.009, 0.005, k)); }), 0.55); // pli de la paupière
           return oeil;
@@ -1014,6 +1014,9 @@
         for (const k of [-1, 0, 1]) ferme.ligne([peau(x0 + k * 0.026, y0 - 0.012), peau(x0 + k * 0.034, y0 - 0.03)], 0.8);
         ferme.dans(f, FER_SIXTINE);
         yeux[s] = { o, f };
+        // Gouttes de sueur sur la tempe et la joue
+        const gouttes = [0, 1].map(() => { const g = new THREE.Group(), q = new Fil(); for (const e of [1, 0.6]) q.ligne([[0, 0.02], [0.005, 0.006], [0.007, -0.002], [0.004, -0.009], [-0.004, -0.009], [-0.007, -0.002], [-0.005, 0.006]].map(([x, y]) => v3(x * e, y * e, 0)), 1.5, true); q.dans(g, FER_IRIS); g.userData.perso = true; tete.add(g); return g; });
+        yeux[s].sueur = u => gouttes.forEach((g, i) => { const k = (u * 0.75 + i * 0.5 + (s > 0 ? 0.25 : 0)) % 1; g.visible = u >= 0; if (g.visible) g.position.copy(peau(s * mix(0.15, 0.128, k), mix(0.03, -0.15, k ** 1.3), 0.012)); });
       });
 
       // Buste, combinaison de pilote et manche à balai
@@ -2123,7 +2126,7 @@
         plan(q.clone().addScaledVector(g, -15).add(v3(-3, 5, 0)), q.clone().addScaledVector(g, -15).add(v3(-3, 5, 0)), 0, 1, q.clone().addScaledVector(g, 60));
       }
       else if (enSurprise) plan(xwing.localToWorld(v3(0.03, -0.05, -0.64)), xwing.localToWorld(v3(0.08, -0.02, -0.84)), T.surprise, T.plongeon, xwing.localToWorld(v3(0, -0.1, -0.15)));
-      else if (enDetresse) plan(xwing.localToWorld(v3(0.05, -0.06, -0.86)), xwing.localToWorld(v3(0.02, -0.07, -0.7)), T.detresse, T.gachette, xwing.localToWorld(v3(0, -0.1, -0.15)));
+      else if (enDetresse) plan(xwing.localToWorld(v3(0.04, -0.06, -0.76)), xwing.localToWorld(v3(0.01, -0.07, -0.6)), T.detresse, T.gachette, xwing.localToWorld(v3(0, -0.1, -0.15)));
       else if (enMechant) { poste.position.copy(placeMenace(t)); plan(v3(-0.17, -0.1, -0.56).add(poste.position), v3(-0.08, -0.09, -0.33).add(poste.position), T.mechant, T.detresse, v3(0, -0.02, 0.1).add(poste.position)); }
       else if (t >= T.dos) plan(v3(-4.5, 1.5, -13), v3(-3, 2.4, -16), T.dos, T.mechant, v3(0.5, 1.4, 10));
       else if (t >= T.portes) { const q = placeSixtine(t - 0.06); plan(v3(q.x * 0.6, q.y + 2.6, 15), v3(q.x * 0.6, q.y + 1.2, 11), T.portes, PORTES.t, v3(q.x * 0.5, 0, -50)); }
@@ -2172,7 +2175,7 @@
       regle(FER_ETOILE, d, RE * 0.8);
       // Alarme : le cockpit de Sixtine vire au rouge par battements
       const alarme = enDetresse ? 0.5 - 0.5 * Math.cos((t - T.detresse) * 13) : enSurprise ? 0.2 - 0.2 * Math.cos((t - T.surprise) * 4) : 0;
-      for (const m of [FER_VAISSEAU, FER_SIXTINE]) m.uniforms.teinte.value.setRGB(1, 1 - 0.75 * alarme, 1 - 0.75 * alarme);
+      for (const [m, a] of [[FER_VAISSEAU, 0.8], [FER_SIXTINE, 0.2]]) m.uniforms.teinte.value.setRGB(1, 1 - a * alarme, 1 - a * alarme);
       // Traits du vaisseau, plus clairs à l'avant
       const chezPaul = t >= T.chien && t < T.arrivee;
       regle(FER_VAISSEAU, camera.position.distanceTo((chezPaul ? xwing2 : chezCamille ? xwing3 : chezJade ? xwing4 : xwing).position), enSortie ? 26 : t >= T.menace ? 12 : 5, 1);
@@ -2448,7 +2451,8 @@
       gaz.levier.rotation.x = mix(0.5, -0.62, pousse);
       // Visage : concentration croissante, dents serrées
       // Avant l'arrivée de Paul : la surprise, d'un coup
-      const chute = t - T.surprise, effort = enSurprise ? (chute < 0.3 ? mix(3, 2.001, chute / 0.3) : 1 + doux(borne(chute, [0.3, 0.75]))) : enDetresse ? 2.001 + 0.93 * doux(borne(t, [T.detresse, T.detresse + 0.3])) + 0.06 * Math.sin(t * 38) * borne(t, [T.detresse + 0.3, T.detresse + 0.5]) : doux(borne(t, T.grimace));
+      const chute = t - T.surprise - 0.9, aPeur = enDetresse || (enSurprise && chute < 0), frisson = 0.05 * Math.sin(t * 38);
+      const effort = enSurprise ? (chute < 0 ? 2.94 + frisson : chute < 0.2 ? mix(2.95, 2.001, chute / 0.2) : 1 + doux(borne(chute, [0.2, 0.5]))) : enDetresse ? 2.6 + 0.34 * doux(borne(t, [T.detresse, T.detresse + 0.2])) + frisson * borne(t, [T.detresse + 0.2, T.detresse + 0.3]) : doux(borne(t, T.grimace));
       visage.bouche.pose(enVise ? 0.08 : effort); // au moment de viser, elle garde la bouche fermée
       visage.sourcils.pose(effort);
       for (const o of visage.yeux) o.pose(effort);
@@ -2465,13 +2469,15 @@
       }
       tete.rotation.set(Math.sin(t * 1.3) * 0.02 - 0.05 - 0.02 * effort + Math.sin(t * 53) * 0.004 * effort, Math.sin(t * 0.9) * 0.06 * (t < T.visage ? 1 : 0.4), 0);
       // Peur : elle se tasse, tremble et jette un regard derrière elle
-      if (enDetresse) { const u = t - T.detresse; tete.rotation.set(-0.03 + 0.007 * Math.sin(t * 47), 0.42 * doux(borne(u, [0.45, 0.65])) * (1 - doux(borne(u, [1.05, 1.25]))) + 0.008 * Math.sin(t * 39), 0.05 + 0.006 * Math.sin(t * 43)); }
+      const coupOeil = 0.2 * Math.sin(Math.PI * 2 * borne(t, [T.detresse + 0.5, T.detresse + 1.3]));
       // Elle recule la tête, cligne deux fois des yeux, puis penche la tête
       if (enSurprise) tete.rotation.set(0.02 + 0.09 * doux(borne(chute, [0.25, 0.45])) - 0.05 * doux(borne(chute, [1.2, 1.7])), 0.03 * Math.sin(chute * 3), 0.1 * doux(borne(chute, [1.3, 1.8])));
-      const cligne = enDetresse ? false : enSurprise ? [0.95, 1.2].some(d => chute > d && chute < d + 0.1) : t % 4.3 > 4.2;
+      if (aPeur) tete.rotation.set(-0.02 + 0.012 * Math.sin(t * 47), coupOeil + 0.012 * Math.sin(t * 39), 0.05 + 0.01 * Math.sin(t * 43));
+      const cligne = aPeur ? false : enSurprise ? [0.75, 1].some(d => chute > d && chute < d + 0.1) : t % 4.3 > 4.2;
       for (const s of [-1, 1]) {
         yeux[s].o.visible = !cligne;
         yeux[s].f.visible = cligne;
+        yeux[s].sueur(aPeur ? t - T.detresse : -1);
       }
 
       dessineTextes(t);
@@ -2574,7 +2580,7 @@
       }
       montee(cale(T.virage) - 2, cale(T.virage)); montee(T.plongeon, T.boom); montee(T.suivi, T.degage); montee(T.fuite + 1, T.explose);
       for (const d of [cale(T.virage), T.ecrase, T.choc, T.boom, T.sauve, T.tir, T.explose]) choc(d);
-      [74, 79, 86].forEach((n, k) => note(T.surprise + 0.3 + k * 0.125, 0.9, n, 0.2, doux2, { type: 'triangle', monte: 0.03, tombe: 1.1 }));
+      [74, 79, 86].forEach((n, k) => note(T.surprise + 1 + k * 0.125, 0.9, n, 0.2, doux2, { type: 'triangle', monte: 0.03, tombe: 1.1 }));
       note(T.mechant, T.surprise - T.mechant, 81, 0.05, doux2, { monte: 4, tombe: 0.3 });
       file.sort((x, y) => x[0] - y[0]);
       let suivant = 0;
