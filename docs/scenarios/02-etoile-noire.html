@@ -43,7 +43,8 @@
       arrivee: 80.9, sauve: 82.5, flanc: 83.9, doudou: 86, sortieDoudou: [86.05, 86.3], camille: 87.1, parle: [87.8, 89.6],
       // jarrivee : Jade les rejoint ; jchat : son robot-chat ; jade : gros plan, elle parle
       jarrivee: 91.3, jchat: 92.8, sortieJchat: [92.85, 93.1], jade: 94.6, jparle: [95.5, 96.8], duo: 98.3,
-      tir: 99, suivi: 99.8, manche: 101.8, degage: 102.4, fuite: 105.6, explose: 108.6, joie: [110.8, 113.4], fin: 116.8,
+      // vise : gros plan de Sixtine ; bouton : son pouce appuie ; tir : le rayon part de son vaisseau, vu de face ; dosTir : vu de derrière elle
+      vise: 99, bouton: 100.3, tir: 101, dosTir: 102.1, suivi: 102.8, manche: 104.8, degage: 105.4, fuite: 108.6, explose: 111.6, joie: [113.8, 116.4], fin: 119.8,
       // ecrans : passages sur l'écran de visée ; verrou : cible alignée
       ecrans: [[37.5, 38.7], [52.5, 53.7], [98.3, 99]], verrou: 98.7 };
 
@@ -881,20 +882,20 @@
       // Pour la bouche, les sourcils et les yeux, au-delà de 1 : surprise (2 = complète)
       const nuance = o => o > 1 ? [0, o - 1] : [o, 0];
       visage.bouche = souple(o => {
-        const [k, surpris] = nuance(o), f = new Fil(), large = mix(0.071, 0.082, k), n = 12;
+        const [k, surpris] = nuance(o), f = new Fil(), large = mix(0.071, 0.074, k), n = 12;
         // Chaque ligne : hauteur au centre et aux coins, bouche fermée puis ouverte
         const ligne = (y0, c0, y1, c1, arc = 2, l = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = mix(-1, 1, i / n), a = Math.abs(u) ** arc; return peau(u * large * l, mix(mix(y0, c0, a), mix(y1, c1, a), k)); });
         // Surprise : la bouche s'arrondit en O
         const rond = (l, r, h) => l.map((q, i) => { const a = Math.PI / 2 * (i / n * 2 - 1); return q.lerp(peau(Math.sin(a) * r, -0.143 + Math.cos(a) * h), surpris); });
-        const hautExt = rond(ligne(-0.1235, -0.1285, -0.106, -0.128, 2).map((q, i) => (i === n / 2 ? q.add(v3(0, -0.003 * (1 - k), 0)) : q)), 0.041, 0.035), hautInt = rond(ligne(-0.1385, -0.129, -0.117, -0.134, 2.4), 0.03, 0.025), basInt = rond(ligne(-0.1385, -0.129, -0.163, -0.146, 2.4), 0.03, -0.029), basExt = rond(ligne(-0.163, -0.131, -0.177, -0.152, 2.6), 0.041, -0.041);
+        const hautExt = rond(ligne(-0.1235, -0.1285, -0.113, -0.126, 2).map((q, i) => (i === n / 2 ? q.add(v3(0, -0.003 * (1 - k), 0)) : q)), 0.041, 0.035), hautInt = rond(ligne(-0.1385, -0.129, -0.124, -0.131, 2.4), 0.03, 0.025), basInt = rond(ligne(-0.1385, -0.129, -0.154, -0.138, 2.4), 0.03, -0.029), basExt = rond(ligne(-0.163, -0.131, -0.168, -0.143, 2.6), 0.041, -0.041);
         f.ligne(hautExt, 0.9).ligne(hautInt, 1).ligne(basInt, 1).ligne(basExt, 0.9);
         f.ligne([hautExt[0], hautInt[0], basInt[0], basExt[0]], 0.9).ligne([hautExt[n], hautInt[n], basInt[n], basExt[n]], 0.9);
         // Dents
-        f.ligne(ligne(-0.1385, -0.129, -0.14, -0.14, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), 1);
+        f.ligne(ligne(-0.1385, -0.129, -0.139, -0.1345, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), 1);
         for (let i = 1; i < n; i++) if (i % 2 === 0) f.ligne([hautInt[i], basInt[i].clone().lerp(hautInt[i], surpris)], 0.95);
         // Plis des joues
         for (const s of [-1, 1]) {
-          f.ligne([0, 0.33, 0.66, 1].map(u => { const q = mix(0.5, u, k); return peau(s * mix(0.045, 0.108, q ** 0.8), mix(-0.055, -0.15, q)); }), 0.8);
+          f.ligne([0, 0.33, 0.66, 1].map(u => { const q = mix(0.5, u, k); return peau(s * mix(0.045, 0.108, q ** 0.8) - 0.006 * k * q, mix(-0.055, -0.15 + 0.03 * k, q)); }), 0.8);
         }
         return f;
       }, tete, FER_SIXTINE);
@@ -936,11 +937,11 @@
         const [k, surpris] = nuance(o), f = new Fil();
         // Épais, presque droits, effilés vers la tempe
         for (const s of [-1, 1]) {
-          const trait = e => [peau(s * mix(0.032, 0.023, k), mix(0.056, 0.038, k) + 0.03 * surpris + e), peau(s * 0.09, mix(0.075, 0.064, k) + 0.04 * surpris + e * 0.9), peau(s * 0.15, mix(0.064, 0.077, k) + 0.026 * surpris + e * 0.1)];
+          const trait = e => [peau(s * mix(0.032, 0.029, k), mix(0.056, 0.047, k) + 0.03 * surpris + e), peau(s * 0.09, mix(0.075, 0.07, k) + 0.04 * surpris + e * 0.9), peau(s * 0.15, mix(0.064, 0.069, k) + 0.026 * surpris + e * 0.1)];
           for (const e of [0, 0.005, 0.01, 0.015]) f.courbe(trait(e), 1.7);
           f.ligne([trait(0)[0], trait(0.015)[0]], 1.7);
         }
-        for (const x of [-0.008, 0.008]) f.ligne([peau(x, mix(0.06, 0.05, k)), peau(x * 1.3, mix(0.06, 0.095, k))], 1);
+        for (const x of [-0.008, 0.008]) f.ligne([peau(x, mix(0.06, 0.058, k)), peau(x * 1.1, mix(0.06, 0.074, k))], 1);
         return f;
       }, tete, FER_CHEVEUX);
       perso.push(cheveux.dans(tete, FER_CHEVEUX));
@@ -994,8 +995,8 @@
         const globe = souple(o => {
           const [k, surpris] = nuance(o), oeil = new Fil();
           // Paupière haute abaissée vers le nez : regard plissé ; elle coupe l'iris
-          const paupiere = dx => 0.0135 + 0.013 * surpris * (1 - (dx / 0.05) ** 2) + mix(0.05, 0.17, k) * dx - 5.5 * dx * dx - k * 0.006 * (1 - (dx / 0.05) ** 2);
-          const dessous = dx => (mix(-0.02, -0.012, k) - 0.007 * surpris) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
+          const paupiere = dx => 0.0135 + 0.013 * surpris * (1 - (dx / 0.05) ** 2) + mix(0.05, 0.075, k) * dx - 5.5 * dx * dx - k * 0.0025 * (1 - (dx / 0.05) ** 2);
+          const dessous = dx => (mix(-0.02, -0.016, k) - 0.007 * surpris) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
           const surOeil = (dx, dy) => peau(x0 + s * dx, y0 + dy);
           for (const e of [0, 0.003]) oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, paupiere(dx) + e); }), 1);
           oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, dessous(dx)); }), 0.8);
@@ -1361,7 +1362,7 @@
     const DROIT = Math.PI / 2, ROUTE = [[35.1, 0, 0, 0], [39.1, 0, 0, 0], [39.55, 5.5, 0, -0.35], [39.83, 5.5, 0, -0.35], [40.45, -5.5, 0, 0.35], [40.73, -5.5, 0, 0.35], [41.26, 0, 0, DROIT], [41.55, 0, 0, DROIT], [41.96, 0, -4, 0], [42.3, 0, -4, 0], [42.8, 0, 0, 0],
       [43.7, 3, 1, -0.6], [44.7, -3, -1, 0.6], [45.6, 0, 0, 0], [46.3, 5, 0, -0.4], [46.6, 5, 0, -0.4], [47.12, 1, -3.9, 0], [47.45, 1, -3.9, 0], [47.88, 0, 0, -DROIT], [48.15, 0, 0, -DROIT], [48.7, 0, 0, 0],
       [54.3, 0, 0, 0], [54.85, -1, -4.2, 0], [55.3, -1, -4.2, 0], [55.9, 0, 0, 0], [57.4, 0, 0, 0], [57.6, 1.6, -0.9, 0.7], [58, -1.2, 0.3, -0.5], [58.5, 0, 0, 0], [61.8, 0, 0, 0], [62.18, 0, 0, DROIT], [62.52, 0, 0, DROIT], [63.1, 0, 0, 0],
-      [74, 0, 0, 0], [74.8, -4.2, -1, 0], [76.9, -4.2, -1, 0], [78.5, -4.2, 0, 0], [98.3, -4.2, 0, 0], [99, -2, 0, 0], [118, -2, 0, 0]];
+      [74, 0, 0, 0], [74.8, -4.2, -1, 0], [76.9, -4.2, -1, 0], [78.5, -4.2, 0, 0], [98.3, -4.2, 0, 0], [99, -2, 0, 0], [122, -2, 0, 0]];
     const surRoute2 = t => { let i = 0; while (i < ROUTE.length - 2 && t >= ROUTE[i + 1][0]) i++; const a = ROUTE[i], b = ROUTE[i + 1], k = doux(borne(t, [a[0], b[0]])); return [1, 2, 3].map(j => mix(a[j], b[j], k)); };
     // Louvoiement, seulement quand la voie est libre
     const libre = t => [[36, 38.9], [48.7, 54.3], [63.1, 72.3]].reduce((m, [a, b]) => Math.max(m, borne(t, [a, a + 0.6]) * (1 - borne(t, [b - 0.6, b]))), 0);
@@ -1844,7 +1845,7 @@
     // « \n » coupe toujours la ligne ; le générique passe quand le vaisseau de Sixtine est vu de côté
     // Lignes non vides du programme, comptées à l'ouverture de la page
     const LIGNES = `${document.querySelector('script[type=module]').textContent.split('\n').filter(l => l.trim()).length.toLocaleString('fr-FR')} lignes de code`;
-    const TEXTES = [[`Une production FTR-IA\n${LIGNES}`, T.generique[0], T.generique[1], 60, 'FTR-IA'], ['Musique par Daft Cat', T.generique[1], T.generique[2], 40, 'Daft Cat'], ['SIXTINE', T.nom[0], T.r2, 7], ['PAUL', T.nomPaul[0], T.arrivee, 7], ['CAMILLE', T.flanc + 0.3, T.doudou, 7], ["NE M'OUBLIEZ PAS, FRÉROTS", T.parle[0], T.jarrivee, 15, 'FRÉROTS'], ['JADE', T.jade + 0.05, T.jparle[0] - 0.02, 9], ['HOLA, ¿QUÉ TAL?', T.jparle[0], T.duo, 13, '¿QUÉ TAL?']];
+    const TEXTES = [[`Une production FTR-IA\n${LIGNES}`, T.generique[0], T.generique[1], 60, 'FTR-IA'], ['Musique par Daft Cat', T.generique[1], T.generique[2], 40, 'Daft Cat'], ['SIXTINE', T.nom[0], T.r2, 7], ['PAUL', T.nomPaul[0], T.arrivee, 7], ['CAMILLE', T.flanc + 0.3, T.doudou, 7], ["NE M'OUBLIEZ PAS, FRÉROTS", T.parle[0], T.jarrivee, 15, 'FRÉROTS'], ['JADE', T.jade + 0.05, T.jparle[0] - 0.02, 9], ['HOLA, ¿QUÉ TAL?', T.jparle[0], T.duo, 13, '¿QUÉ TAL?'], ['SIXTINE', T.vise + 0.05, T.bouton, 14]];
     const ecranLed = document.getElementById('led'), led = ecranLed.getContext('2d');
     // Afficheur LED classique : capitales de 5 points sur 7, un seul point d'épaisseur (une ligne = 5 bits)
     const POINTS_HAUT = 7, lettres = new Map(), GLYPHES = Object.fromEntries(`A 0E 11 11 1F 11 11 11|B 1E 11 11 1E 11 11 1E|C 0E 11 10 10 10 11 0E|D 1E 11 11 11 11 11 1E|E 1F 10 10 1E 10 10 1F|F 1F 10 10 1E 10 10 10|G 0E 11 10 17 11 11 0E|H 11 11 11 1F 11 11 11|I 04 04 04 04 04 04 04|J 01 01 01 01 01 11 0E|K 11 12 14 18 14 12 11|L 10 10 10 10 10 10 1F|M 11 1B 15 15 11 11 11|N 11 19 15 13 11 11 11|O 0E 11 11 11 11 11 0E|P 1E 11 11 1E 10 10 10|Q 0E 11 11 11 15 12 0D|R 1E 11 11 1E 14 12 11|S 0F 10 10 0E 01 01 1E|T 1F 04 04 04 04 04 04|U 11 11 11 11 11 11 0E|V 11 11 11 11 11 0A 04|W 11 11 11 15 15 1B 11|X 11 11 0A 04 0A 11 11|Y 11 11 0A 04 04 04 04|Z 1F 01 02 04 08 10 1F|0 0E 11 11 11 11 11 0E|1 04 0C 04 04 04 04 0E|2 0E 11 01 06 08 10 1F|3 1E 01 01 0E 01 01 1E|4 11 11 11 1F 01 01 01|5 1F 10 10 1E 01 01 1E|6 0E 10 10 1E 11 11 0E|7 1F 01 02 04 04 04 04|8 0E 11 11 0E 11 11 0E|9 0E 11 11 0F 01 01 0E|- 00 00 00 0E 00 00 00|' 04 04 00 00 00 00 00|, 00 00 00 00 00 04 08|? 0E 11 01 02 04 00 04|¿ 04 00 04 08 10 11 0E`.split('|').map(g => [g[0], g.slice(2).split(' ').map(h => parseInt(h, 16))]));
@@ -1960,7 +1961,7 @@
       const approche = borne(t, T.approche), recul = 1 - (1 - borne(t, T.recul)) ** 2.2, gauche = doux(borne(t, T.gauche));
       etoile.position.set(0, 10, approche < 1 ? mix(LOIN, PRES, approche ** 0.8) : PRES + (t - T.approche[1]) * 0.5);
       etoile.rotation.y = 0.15 + t * 0.012;
-      const tireManche = t >= T.manche && t < T.degage, enSortie = t >= T.degage && t < T.fuite, auPoste = t >= T.gachette && t < T.surprise, enSurprise = t >= T.surprise && t < T.plongeon, enDetresse = t >= T.detresse && t < T.gachette, enPlongeon = t >= T.plongeon && t < T.retour, enAssaut = t >= T.retour && t < T.chien, enSuivi = t >= T.suivi && t < T.manche, enPov = t >= T.pov && t < T.menace, enRepare = t >= T.repare && t < T.portes, enMechant = t >= T.mechant && t < T.detresse, surEcran = T.ecrans.some(([a, b]) => t >= a && t < b), enFuite = t >= T.fuite, enTranchee = t >= T.rase && !enFuite, enRase = t >= T.rase && t < T.tranchee, enVirage = t >= T.virage && t < T.rase, echelle = enVirage ? VIRAGE.echelle : enFuite ? FINALE.echelle : 1;
+      const tireManche = t >= T.manche && t < T.degage, enSortie = t >= T.degage && t < T.fuite, auPoste = t >= T.gachette && t < T.surprise, enSurprise = t >= T.surprise && t < T.plongeon, enDetresse = t >= T.detresse && t < T.gachette, enPlongeon = t >= T.plongeon && t < T.retour, enAssaut = t >= T.retour && t < T.chien, enSuivi = t >= T.suivi && t < T.manche, enVise = t >= T.vise && t < T.bouton, enBouton = t >= T.bouton && t < T.tir, enPov = t >= T.pov && t < T.menace, enRepare = t >= T.repare && t < T.portes, enMechant = t >= T.mechant && t < T.detresse, surEcran = T.ecrans.some(([a, b]) => t >= a && t < b), enFuite = t >= T.fuite, enTranchee = t >= T.rase && !enFuite, enRase = t >= T.rase && t < T.tranchee, enVirage = t >= T.virage && t < T.rase, echelle = enVirage ? VIRAGE.echelle : enFuite ? FINALE.echelle : 1;
       etoile.scale.setScalar(echelle);
       if (enVirage) etoile.position.copy(VIRAGE.centre);
       if (enFuite) { const f = 0.5 * borne(t, [T.fuite, T.explose]) ** 2; etoile.position.copy(FINALE.centre).add(v3(Math.sin(t * 67) * f, Math.sin(t * 83) * f, 0)); }
@@ -2023,6 +2024,8 @@
       }
       xwing2.updateMatrixWorld();
       xwing3.updateMatrixWorld();
+      // Pendant le tir, les autres restent en retrait : Sixtine est seule devant
+      if (t >= T.tir && t < T.suivi) for (const v of [xwing2, xwing3, xwing4]) v.position.z += 24;
       xwing4.updateMatrixWorld();
 
       if (gauche > 0) TOUR.getPoint(gauche, camera.position);
@@ -2061,7 +2064,10 @@
       }
       else if (enJoie) plan(local3(-0.12, -0.05, -0.84), local3(0.02, -0.07, -0.7), ...T.joie, local3(0, -0.1, -0.15));
       else if (enFuite) plan(v3(0, 1, 0), v3(0, 0, 2), T.fuite, T.fin, v3(0, 5, -100));
-      else if (t >= T.tir) plan(v3(-3.4, 3.6, 17 + large), v3(-1.6, 2.6, 13 + large), T.tir, T.fuite, v3(0, 0.6, -60));
+      else if (t >= T.dosTir) plan(v3(-1.7, 2.6, 13 + large), v3(-1.7, 2.3, 11.5 + large), T.dosTir, T.suivi, v3(-1.5, -1, -40));
+      else if (t >= T.tir) plan(v3(1.9, 1.3, -11.5 - large * 0.6), v3(2.7, 1.7, -13.5 - large * 0.6), T.tir, T.dosTir, v3(-1.3, -0.1, -4.5));
+      else if (enBouton) plan(xwing.localToWorld(v3(0, -0.02, -0.2)), xwing.localToWorld(v3(0.01, -0.05, -0.27)), T.bouton, T.tir, xwing.localToWorld(v3(0.07, -0.17, -0.5)));
+      else if (enVise) plan(xwing.localToWorld(v3(0.05, -0.05, -0.84)), xwing.localToWorld(v3(0.02, -0.05, -0.68)), T.vise, T.bouton, xwing.localToWorld(v3(0, -0.09, -0.15)));
       else if (t >= T.jade) plan(local4(0.05, -0.04, -0.88), local4(0.02, -0.06, -0.72), T.jade, T.duo, local4(0, -0.105, -0.15));
       else if (chezJade) plan(local4(-0.34, 0.36, 0.36), local4(-0.17, 0.32, 0.48), T.jchat, T.jade, local4(0, 0.25, 1.15));
       else if (enArriveeJ) plan(v3(-4, 2.6, -17), v3(-2.5, 1.4, -14), T.jarrivee, T.jchat, v3(1.6, 1, 14));
@@ -2107,14 +2113,14 @@
       else if (t >= T.r2) plan(v3(-0.42, 0.4, 0.2), v3(-0.33, 0.42, 0.35), T.r2, T.poursuite, v3(0, 0.29, 1.2));
       else if (gauche === 1) camera.position.x -= 0.06 * (t - T.gauche[1]);
       // Vibration due à la vitesse
-      const gros = auPoste || enDetresse || enSurprise || enMechant || enPov || enRepare || tireManche || (t >= T.manette && t < T.virage) || (t >= T.chien && t < T.duo && !enArrivee && !enArriveeJ) || enJoie;
+      const gros = auPoste || enVise || enBouton || enDetresse || enSurprise || enMechant || enPov || enRepare || tireManche || (t >= T.manette && t < T.virage) || (t >= T.chien && t < T.duo && !enArrivee && !enArriveeJ) || enJoie;
       const tremble = enVirage ? 0.05 * lance : enSortie ? 0.06 : surEcran || enPlongeon ? 0 : enDetresse ? 0.006 : enSurprise ? 0.002 : enTranchee && !gros ? 0.03 : (t >= T.manette ? 0.0012 + 0.003 * borne(t, [T.pousse[1], T.pousse[1] + 0.5]) : 0.004) * pleineVitesse(t);
       camera.position.x += Math.sin(t * 61) * tremble;
       camera.position.y += Math.sin(t * 73 + 1) * tremble;
       // Dans le cockpit, l'horizon penche avec le vaisseau ; à la sortie, la caméra s'incline
-      if (enPov || tireManche || enRepare || enDetresse || enSurprise) camera.up.set(0, 1, 0).applyQuaternion(xwing.quaternion);
+      if (enPov || enVise || enBouton || tireManche || enRepare || enDetresse || enSurprise) camera.up.set(0, 1, 0).applyQuaternion(xwing.quaternion);
       else camera.up.set(enSortie ? 0.45 * Math.sin(Math.PI * borne(t, [T.degage + 0.5, T.fuite - 0.4])) : 0, 1, 0);
-      camera.fov = champ + (enVirage ? 24 * lance : enRase ? 20 : enAssaut ? mix(4, -4, doux(borne(t, [T.retour, T.boom - 1.2]))) + 10 * doux(borne(t, [T.boom, T.boom + 0.8])) : enPov || auPoste ? 17 : tireManche ? 12 : enSortie ? 18 + 18 * Math.sin(Math.PI * borne(t, [T.degage, T.fuite - 0.6])) : enSuivi ? 27 : enTranchee && !gros && !surEcran ? 13 : 0);
+      camera.fov = champ + (enVirage ? 24 * lance : enRase ? 20 : enAssaut ? mix(4, -4, doux(borne(t, [T.retour, T.boom - 1.2]))) + 10 * doux(borne(t, [T.boom, T.boom + 0.8])) : enPov || auPoste ? 17 : enBouton ? 2 : tireManche ? 12 : enSortie ? 18 + 18 * Math.sin(Math.PI * borne(t, [T.degage, T.fuite - 0.6])) : enSuivi ? 27 : enTranchee && !gros && !surEcran ? 13 : 0);
       camera.near = gros ? 0.03 : 0.1;
       camera.updateProjectionMatrix();
       camera.lookAt(camera.position.clone().add(regard));
@@ -2221,10 +2227,10 @@
         pilote.rotation.set(-0.02 + 0.13 * doux(borne(t, [T.mechant + 1.2, T.mechant + 1.7])), mix(0.45, -0.12, doux(borne(t, [T.mechant + 0.2, T.mechant + 0.8]))), 0.03 * Math.sin(t * 2));
         pilote.position.y = 0.004 * Math.sin(t * 5);
       }
-      if (!auPoste) pouce.pose(0);
+      if (!auPoste) pouce.pose(enBouton ? 0.25 * Math.sin(Math.PI * borne(t, [T.bouton, T.bouton + 0.25])) + 1.75 * doux(borne(t, [T.bouton + 0.28, T.bouton + 0.42])) : 0); // la main de Sixtine partage ce pouce
       // Sixtine tire le manche vers elle
-      mancheX.visible = jambes.visible = collimateur.visible = tireManche || enPov;
-      sixtine.visible = ordinateur.visible = !tireManche && !enPov;
+      mancheX.visible = jambes.visible = collimateur.visible = tireManche || enPov || enBouton;
+      sixtine.visible = ordinateur.visible = !tireManche && !enPov && !enBouton;
       mancheX.position.set(0.06, -0.42, -0.5);
       mancheX.rotation.z = enPov ? -0.35 * xwing.rotation.z : 0;
       mancheX.rotation.x = mix(-0.12, 0.42, doux(borne(t, [T.manche + 0.08, T.manche + 0.45])));
@@ -2258,7 +2264,7 @@
         noyau.scale.setScalar(1 + 2.2 * borne(t, [T.manche - 0.1, T.manche]));
       }
       else if (rayon.visible) {
-        const de = xwing.localToWorld(v3(0, -0.45, -6)), a = v3(0, YC, conduit.position.z + 1.2), l = de.distanceTo(a), k = borne(t, [T.tir + 0.15, T.tir + 0.4]), gros = 1 + 0.25 * Math.sin(t * 47);
+        const de = xwing.localToWorld(v3(0, -0.45, -6)), a = v3(0, YC, conduit.position.z + 1.2), l = t < T.dosTir ? 60 : de.distanceTo(a), k = borne(t, [T.tir + 0.15, T.tir + 0.4]), gros = (t < T.dosTir ? 1.5 : 2) + 0.25 * Math.sin(t * 47);
         rayon.position.copy(de);
         rayon.quaternion.setFromUnitVectors(v3(0, 0, 1), a.sub(de).normalize());
         trait.scale.set(gros, gros, l * k);
@@ -2345,7 +2351,7 @@
         o.quaternion.setFromUnitVectors(v3(0, 0, 1), enRouge[i].sens);
         o.scale.set(...(enArrivee ? [2.5, 2.5, 1.6] : enAssaut ? [2.4, 2.4, 1.5] : [1, 1, 1]));
       });
-      regle(FER_TIE, tireManche ? 0.6 : camera.position.distanceTo(TIES[0].g.position) + 2, tireManche ? 0.6 : enVirage ? 25 : 7);
+      regle(FER_TIE, tireManche || enBouton ? 0.6 : camera.position.distanceTo(TIES[0].g.position) + 2, tireManche || enBouton ? 0.6 : enVirage ? 25 : 7);
       if (enArrivee) regle(FER_TIE, 30, 30, 1.1);
       if (enAssaut) { regle(FER_TIE, 26, 45, 1.4); regle(FER_TRANCHEE, 30, 90, 0.6); regle(FER_VAISSEAU, 14, 60, 1); }
       if (enMechant) regle(FER_TIE, camera.position.distanceTo(poste.position), 0.3, 1.3);
@@ -2408,7 +2414,7 @@
       // Visage : concentration croissante, dents serrées
       // Avant l'arrivée de Paul : la surprise, d'un coup
       const chute = t - T.surprise, effort = enSurprise ? (chute < 0.3 ? 1 - chute / 0.3 : 1 + doux(borne(chute, [0.3, 0.75]))) : doux(borne(t, T.grimace));
-      visage.bouche.pose(effort);
+      visage.bouche.pose(enVise ? 0.08 : effort); // au moment de viser, elle garde la bouche fermée
       visage.sourcils.pose(effort);
       for (const o of visage.yeux) o.pose(effort);
 
@@ -2422,7 +2428,7 @@
         GRAINS.forEach(({ d, k, v }, i) => { const u = (t * 2.6 + k) % 1; for (const [j, w] of [[0, u], [1, Math.max(0, u - 0.13)]]) a.setXYZ(i * 2 + j, o.x + d.x * v * w * e, o.y + (Math.abs(d.y) * v * w - 0.7 * w * w) * e, o.z + (d.z * v * w + 1.8 * w * w) * e); });
         a.needsUpdate = true;
       }
-      tete.rotation.set(Math.sin(t * 1.3) * 0.02 - 0.05 - 0.07 * effort + Math.sin(t * 53) * 0.004 * effort, Math.sin(t * 0.9) * 0.06 * (t < T.visage ? 1 : 0.4), 0);
+      tete.rotation.set(Math.sin(t * 1.3) * 0.02 - 0.05 - 0.02 * effort + Math.sin(t * 53) * 0.004 * effort, Math.sin(t * 0.9) * 0.06 * (t < T.visage ? 1 : 0.4), 0);
       // Elle recule la tête, cligne deux fois des yeux, puis penche la tête
       if (enSurprise) tete.rotation.set(0.02 + 0.09 * doux(borne(chute, [0.25, 0.45])) - 0.05 * doux(borne(chute, [1.2, 1.7])), 0.03 * Math.sin(chute * 3), 0.1 * doux(borne(chute, [1.3, 1.8])));
       const cligne = enSurprise ? [0.95, 1.2].some(d => chute > d && chute < d + 0.1) : t % 4.3 > 4.2;
