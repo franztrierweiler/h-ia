@@ -71,6 +71,8 @@
     T.zoom = [DIALOGUE.at(-1).debut + 0.9, DIALOGUE.at(-1).debut + 2.6];
     T.robot = [curseur, curseur + 3];
     T.satanique = [curseur + 1.2, curseur + 1.7];
+    T.bras = [curseur + 1.7, curseur + 2];
+    T.doigt = [curseur + 1.95, curseur + 2.15];
     T.fin = T.robot[1]; // puis le noir
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -754,6 +756,26 @@
     tuyau(brasCotes, [0, 0, 0], [-1.1, -0.6, 0.3], [-1.2, -1.7, 0.8], [-0.2, -2.1, 1.1]);
     pose(new THREE.SphereGeometry(0.42, 28, 20), JAUNE, brasCotes, 0, -2.1, 1.2);
 
+    // Bras levé, dos de la main vers nous, majeur tendu
+    const brasLeve = new THREE.Group();
+    brasLeve.position.set(-2.2, 0.8, 0);
+    robot.add(brasLeve);
+    tuyau(brasLeve, [0, 0, 0], [-1.1, -0.7, 0.4], [-1.75, 0.1, 1], [-1.6, 1, 1.3]);
+    const poingRobot = new THREE.Group();
+    poingRobot.position.set(-1.6, 1.5, 1.35);
+    poingRobot.scale.setScalar(1.3);
+    brasLeve.add(poingRobot);
+    pose(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 28), NOIR, poingRobot, 0, -0.44, 0);
+    pose(bloc(1, 0.8, 0.62, 0.15), JAUNE, poingRobot);
+    for (const x of [-0.37, 0.13, 0.37]) pose(new THREE.CapsuleGeometry(0.125, 0.22, 8, 16), JAUNE, poingRobot, x, 0.42, -0.08).rotation.x = Math.PI / 2;
+    const pouceRobot = pose(new THREE.CapsuleGeometry(0.13, 0.4, 8, 16), JAUNE, poingRobot, 0.55, 0.05, 0.05);
+    pouceRobot.rotation.z = 0.35;
+    const majeur = new THREE.Group();
+    majeur.position.set(-0.12, 0.35, 0);
+    poingRobot.add(majeur);
+    pose(new THREE.CapsuleGeometry(0.145, 1, 10, 20), JAUNE, majeur, 0, 0.6, 0);
+    for (const y of [0.42, 0.8]) pose(new THREE.TorusGeometry(0.14, 0.03, 10, 28), NOIR, majeur, 0, y, 0).rotation.x = Math.PI / 2;
+
     function dessineRobot(t) {
       const mal = doux(borne(t, T.satanique)), pop = Math.max(0.001, rebond(borne(t, T.satanique)));
       const rire = Math.abs(Math.sin(t * 15)), ampleur = mix(1, 0.45, mal);
@@ -766,6 +788,11 @@
       robot.rotation.z = Math.sin(t * 7.5) * 0.035 * ampleur;
       teteRobot.rotation.set(mix(-0.16, 0.14, mal), 0, Math.sin(t * 7.5 + 0.6) * 0.07 * ampleur);
       brasTelephone.rotation.z = Math.sin(t * 15) * 0.05 * ampleur;
+      const leve = t >= T.bras[0];
+      brasCotes.visible = !leve;
+      brasLeve.visible = leve;
+      brasLeve.rotation.z = 1.7 * (1 - rebond(borne(t, T.bras)));
+      majeur.scale.y = Math.max(0.05, rebond(borne(t, T.doigt)));
       gueule.scale.set(mix(0.85, 1.12, mal), 0.7 + 0.4 * rire, 1);
       yeuxGais.forEach(o => { o.visible = mal < 0.5; });
       yeuxRouges.forEach(o => { o.visible = mal >= 0.5; });
