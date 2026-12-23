@@ -10,12 +10,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `docs/` est la racine prévue pour GitHub Pages (branche `main`, dossier `/docs`).
 - Un scénario d'animation = un fichier HTML autonome dans `docs/scenarios/`.
-- `docs/scenarios.json` liste les scénarios affichés par `docs/index.html` : `[{ "fichier": "exemple.html", "titre": "Exemple" }]`. Retirer une entrée masque le scénario de l'accueil, mais son fichier reste accessible par URL s'il est sur `main`.
-- L'utilisateur décide quels scénarios vont sur `main` : ne jamais y déployer sans sa demande explicite.
+- `docs/index.html` n'est pas un menu : il redirige vers l'animation publiée. Pour une nouvelle animation, changer l'adresse dans ce fichier.
+- Chaque scénario s'ouvre figé sur sa première image, avec un bouton de démarrage (« Bienvenue chez Pozzo ! » pour Pozzo).
+- Règle de publication : l'animation poussée sur `main` est celle à publier ; un push sur `main` met le site en ligne. Développer chaque animation sur sa branche `anim-<nom>`, et ne fusionner dans `main` qu'à la demande de l'utilisateur.
 
 ## Commandes
 
-Aperçu local (`fetch` ne fonctionne pas en `file://`) : `python -m http.server 8000 --directory docs`
+Aperçu local (les modules JavaScript ne se chargent pas en `file://`) : `python -m http.server 8000 --directory docs`
 
 Figer un scénario à un instant donné, en secondes, pour vérifier une image : `scenarios/01-pozzo.html?t=2.6`
 

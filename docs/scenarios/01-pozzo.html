@@ -13,6 +13,15 @@
     .telephone #texte { max-width: 19em; font-family: Consolas, "Courier New", monospace; color: #0b3c5d; }
     #cadre, #queue { fill: #fff; stroke: #1d1d1d; stroke-linejoin: round; }
     .telephone #cadre, .telephone #queue { fill: #dff3ff; stroke: #0b3c5d; }
+    #accueil { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .45); }
+    #accueil[hidden], #rejouer[hidden] { display: none; }
+    #demarrer {
+      padding: .8em 1.4em; font: inherit; font-size: clamp(1.4rem, 5vw, 2.8rem); font-weight: 700; color: #fff; background: #d62828;
+      border: 5px solid #1d1d1d; border-radius: 2em; box-shadow: 0 8px 0 #1d1d1d; cursor: pointer;
+    }
+    #demarrer:hover { background: #e63b3b; }
+    #demarrer:active { transform: translateY(6px); box-shadow: 0 2px 0 #1d1d1d; }
+    #demarrer:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
     #rejouer {
       position: fixed; right: 1rem; bottom: 1rem; padding: .6rem 1.1rem; font: inherit; font-size: 1rem;
       color: #fff; background: #1d1d1d; border: 0; border-radius: 2rem; cursor: pointer;
@@ -26,7 +35,8 @@
       <div id="texte" role="status"></div>
     </div>
   </div>
-  <button id="rejouer" type="button">Rejouer</button>
+  <button id="rejouer" type="button" hidden>Rejouer</button>
+  <div id="accueil"><button id="demarrer" type="button">Bienvenue chez Pozzo !</button></div>
 
   <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js" } }</script>
   <script type="module">
@@ -69,7 +79,7 @@
     document.getElementById('scene').prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#f3c98b');
+    scene.background = new THREE.Color('#4f7264');
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 150);
 
     scene.add(new THREE.HemisphereLight('#fff6e5', '#b07a4a', 1.7));
@@ -85,8 +95,9 @@
 
     const mat = (color, roughness = 0.4) => new THREE.MeshStandardMaterial({ color, roughness });
     const ROUGE = mat('#d62828', 0.28), NOIR = mat('#22252b', 0.4), CREME = mat('#fff3dc', 0.5);
-    const PEAU = mat('#f0b48c', 0.65), ONGLE = mat('#ffd9c7', 0.4), MANCHE = mat('#2f6690', 0.85), POIGNET = mat('#ffffff', 0.8);
-    const BOIS = mat('#a9683a', 0.7);
+    const PEAU = mat('#f0b48c', 0.65), ONGLE = mat('#ffd9c7', 0.4), MANCHE = mat('#3a3e4b', 0.9), POIGNET = mat('#ffffff', 0.8);
+    const BLANC_CRISTAL = mat('#eef8ff', 0.08);
+    const BOIS = mat('#6f3f25', 0.45);
 
     function pose(geo, materiau, parent, x = 0, y = 0, z = 0) {
       const m = new THREE.Mesh(geo, materiau);
@@ -96,25 +107,197 @@
       return m;
     }
 
-    // Pièce : table, sol, papier peint rayé, tableau
+    // Appartement haussmannien : tenture damassée, dorures, velours, fenêtre sur Paris
     pose(new THREE.BoxGeometry(18, 0.4, 6), BOIS, scene, 4, -0.2, 0.6);
     for (const x of [-4.4, 12.4]) for (const z of [-1.8, 3]) pose(new THREE.BoxGeometry(0.5, 5, 0.5), BOIS, scene, x, -2.8, z);
-    pose(new THREE.BoxGeometry(120, 0.4, 60), mat('#8a5a44', 0.9), scene, 0, -5.4, 0);
-    const toile = document.createElement('canvas');
-    toile.width = toile.height = 64;
-    const c2d = toile.getContext('2d');
-    c2d.fillStyle = '#f0cf96'; c2d.fillRect(0, 0, 64, 64);
-    c2d.fillStyle = '#e6bd7c'; c2d.fillRect(0, 0, 26, 64);
-    const rayures = new THREE.CanvasTexture(toile);
-    rayures.colorSpace = THREE.SRGBColorSpace;
-    rayures.wrapS = rayures.wrapT = THREE.RepeatWrapping;
-    rayures.repeat.set(60, 1);
-    const mur = pose(new THREE.PlaneGeometry(120, 60), new THREE.MeshStandardMaterial({ map: rayures, roughness: 1 }), scene, 0, 20, -8);
-    mur.castShadow = false;
-    pose(new THREE.BoxGeometry(4, 3, 0.2), mat('#7a4a22'), scene, -1.5, 6.6, -7.9);
-    pose(new THREE.BoxGeometry(3.4, 2.4, 0.1), mat('#9fd3e8', 0.9), scene, -1.5, 6.6, -7.78);
-    pose(new THREE.BoxGeometry(3.4, 0.9, 0.1), mat('#7fae5a', 0.9), scene, -1.5, 5.85, -7.74);
-    pose(new THREE.CircleGeometry(0.32, 24), mat('#ffd34d', 0.9), scene, -0.6, 7.2, -7.7);
+    const OR = mat('#d9ac45', 0.3), VELOURS = mat('#7a1526', 0.95), MARBRE = mat('#ece7df', 0.25), ACAJOU = mat('#4a2314', 0.45);
+    const peinture = (l, h, dessin, rx = 1, ry = 1) => {
+      const c = document.createElement('canvas');
+      c.width = l; c.height = h;
+      dessin(c.getContext('2d'), l, h);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.anisotropy = 8;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
+    };
+    // Filet doré sur le bord de la table
+    pose(new THREE.BoxGeometry(18.06, 0.07, 6.06), OR, scene, 4, -0.2, 0.6);
+
+    // Parquet à chevrons et tapis
+    const parquet = peinture(256, 128, (c, l, h) => {
+      c.fillStyle = '#8b5a35'; c.fillRect(0, 0, l, h);
+      for (let y = -128; y < 256; y += 32) for (const d of [0, 1]) {
+        c.fillStyle = ['#9a6840', '#7f5030', '#93613a', '#875632'][((y + 128) / 32 + d) % 4];
+        c.beginPath();
+        c.moveTo(d * 128, y + (d ? 128 : 0)); c.lineTo(d * 128 + 128, y + (d ? 0 : 128));
+        c.lineTo(d * 128 + 128, y + (d ? 0 : 128) + 30); c.lineTo(d * 128, y + (d ? 128 : 0) + 30); c.fill();
+      }
+    }, 20, 20);
+    const sol = pose(new THREE.PlaneGeometry(120, 60), parquet, scene, 0, -5.2, 0);
+    sol.rotation.x = -Math.PI / 2;
+    const tapis = pose(new THREE.PlaneGeometry(24, 11), peinture(960, 440, (c, l, h) => {
+      for (const [m, coul] of [[0, '#c9a45c'], [12, '#6d1322'], [52, '#c9a45c'], [60, '#1f2b4a'], [92, '#c9a45c'], [98, '#7f1a2a']]) { c.fillStyle = coul; c.fillRect(m, m, l - 2 * m, h - 2 * m); }
+      c.fillStyle = '#d8b670';
+      for (let x = 32; x < l; x += 32) for (const y of [32, h - 32]) { c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); }
+      for (let x = 150; x < l - 120; x += 66) for (let y = 140; y < h - 110; y += 54) { c.beginPath(); c.ellipse(x, y, 16, 7, 0.7, 0, 7); c.ellipse(x, y, 16, 7, -0.7, 0, 7); c.fill(); }
+    }), scene, 4, -5.17, 1);
+    tapis.rotation.x = -Math.PI / 2;
+
+    // Mur
+    pose(new THREE.PlaneGeometry(120, 60), peinture(256, 256, (c, l, h) => {
+      c.fillStyle = '#4f7264'; c.fillRect(0, 0, l, h);
+      c.fillStyle = '#5d8373';
+      for (const [x, y] of [[64, 64], [192, 192]]) {
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.ellipse(x + Math.cos(a) * 26, y + Math.sin(a) * 26, 20, 8, a, 0, 7); c.fill(); }
+        c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill();
+        for (const d of [-1, 1]) { c.beginPath(); c.ellipse(x, y + d * 60, 7, 18, 0, 0, 7); c.fill(); }
+      }
+    }, 50, 25), scene, 0, 20, -8).castShadow = false;
+    const STUC = mat('#f3f1e8', 0.8), FONTE = mat('#23262b', 0.5);
+    const encadre = (x, y, l, h, e, z, m = OR) => {
+      for (const c of [-1, 1]) {
+        pose(new THREE.BoxGeometry(e, h + e, 0.16), m, scene, x + c * l / 2, y, z);
+        pose(new THREE.BoxGeometry(l + e, e, 0.16), m, scene, x, y + c * h / 2, z);
+      }
+    };
+    // Soubassement en acajou, corniche et panneaux dorés
+    pose(new THREE.BoxGeometry(120, 4.4, 0.2), ACAJOU, scene, 0, -3, -7.95);
+    pose(new THREE.BoxGeometry(120, 0.2, 0.36), OR, scene, 0, -0.75, -7.85);
+    for (const x of [-15, 4.6, 19.6]) {
+      encadre(x, 5.8, 5, 11.4, 0.18, -7.93);
+      encadre(x, 5.8, 4.4, 10.8, 0.07, -7.93);
+      encadre(x, -2.9, 5, 3, 0.09, -7.83);
+    }
+    pose(new THREE.BoxGeometry(120, 0.7, 0.7), STUC, scene, 0, 14.6, -7.7);
+    pose(new THREE.BoxGeometry(120, 0.22, 0.9), OR, scene, 0, 14.1, -7.7);
+
+    // Portrait d'ancêtre dans un cadre doré
+    const ancetre = peinture(300, 380, (c, l, h) => {
+      const g = c.createRadialGradient(150, 160, 20, 150, 190, 240);
+      g.addColorStop(0, '#6b5134'); g.addColorStop(1, '#1d140c');
+      c.fillStyle = g; c.fillRect(0, 0, l, h);
+      c.fillStyle = '#14161d'; c.beginPath(); c.ellipse(150, 390, 125, 150, 0, 0, 7); c.fill();
+      c.fillStyle = '#efe8d8'; c.beginPath(); c.moveTo(118, 235); c.lineTo(182, 235); c.lineTo(150, 320); c.fill();
+      c.fillStyle = '#b9b4a8'; c.beginPath(); c.ellipse(150, 135, 66, 82, 0, 0, 7); c.fill();
+      c.fillStyle = '#d9a27c'; c.beginPath(); c.ellipse(150, 162, 54, 78, 0, 0, 7); c.fill();
+      c.fillStyle = '#b9b4a8'; c.fillRect(92, 165, 20, 62); c.fillRect(188, 165, 20, 62);
+      c.strokeStyle = '#2b1a10'; c.lineWidth = 7; c.lineCap = 'round';
+      for (const d of [-1, 1]) { c.beginPath(); c.moveTo(150 + d * 12, 146); c.lineTo(150 + d * 38, 134); c.stroke(); c.beginPath(); c.arc(150 + d * 25, 158, 2, 0, 7); c.stroke(); }
+      c.lineWidth = 5; c.beginPath(); c.moveTo(150, 160); c.lineTo(144, 186); c.lineTo(153, 188); c.stroke();
+      c.beginPath(); c.arc(150, 226, 20, Math.PI * 1.2, Math.PI * 1.8); c.stroke();
+    });
+    pose(new THREE.PlaneGeometry(2.3, 2.9), ancetre, scene, 3.7, 6.3, -7.8);
+    encadre(3.7, 6.3, 2.5, 3.1, 0.34, -7.75);
+    encadre(3.7, 6.3, 2.1, 2.7, 0.08, -7.68);
+
+    // Bibliothèque
+    pose(new THREE.BoxGeometry(5.4, 14, 0.3), ACAJOU, scene, -9, 1.8, -7.8);
+    for (const x of [-11.7, -9, -6.3]) pose(new THREE.BoxGeometry(0.28, 14, 1.3), ACAJOU, scene, x, 1.8, -7.3);
+    pose(new THREE.BoxGeometry(6.2, 0.4, 1.7), ACAJOU, scene, -9, 8.9, -7.2);
+    pose(new THREE.BoxGeometry(6.3, 0.1, 1.75), OR, scene, -9, 8.65, -7.2);
+    const RELIURES = ['#6d1a22', '#24402f', '#1f2f52', '#6b4a22', '#3c1f2e'].map(c => mat(c, 0.6));
+    for (let e = 0; e < 5; e++) {
+      const y = -1.2 + e * 2;
+      pose(new THREE.BoxGeometry(5.4, 0.16, 1.3), ACAJOU, scene, -9, y, -7.3);
+      for (let i = 0; i < 20; i++) {
+        const x = i < 10 ? -11.4 + i * 0.245 : -8.7 + (i - 10) * 0.245, h = 1.3 + ((i * 7 + e * 5) % 5) * 0.09;
+        pose(new THREE.BoxGeometry(0.22, h, 0.8), RELIURES[(i * 3 + e + (i >> 2)) % 5], scene, x, y + 0.08 + h / 2, -7.2).castShadow = false;
+        pose(new THREE.BoxGeometry(0.225, 0.07, 0.81), OR, scene, x, y + 0.08 + h * 0.78, -7.2).castShadow = false;
+      }
+    }
+
+    // Cheminée de marbre, miroir, pendule et chandeliers
+    const CX = 13.3;
+    for (const c of [-1, 1]) {
+      pose(new THREE.BoxGeometry(1.1, 6.2, 1.3), MARBRE, scene, CX + c * 2.4, -2.1, -7.3);
+      pose(new THREE.CylinderGeometry(0.09, 0.32, 1.1, 20), OR, scene, CX + c * 2.2, 2.1, -7.1);
+      pose(new THREE.CylinderGeometry(0.1, 0.1, 1, 16), MARBRE, scene, CX + c * 2.2, 3.1, -7.1);
+      pose(new THREE.SphereGeometry(0.11, 14, 12), new THREE.MeshBasicMaterial({ color: '#ffd98a' }), scene, CX + c * 2.2, 3.72, -7.1).scale.y = 1.7;
+    }
+    pose(new THREE.BoxGeometry(5.9, 1.3, 1.3), MARBRE, scene, CX, 0.4, -7.3);
+    pose(new THREE.BoxGeometry(6.6, 0.32, 1.8), MARBRE, scene, CX, 1.35, -7.1);
+    pose(new THREE.BoxGeometry(3.8, 5, 0.2), NOIR, scene, CX, -2.6, -7.75);
+    pose(new THREE.BoxGeometry(1.1, 1.1, 0.7), OR, scene, CX, 2.05, -7.1);
+    pose(new THREE.CylinderGeometry(0.62, 0.62, 0.6, 32), OR, scene, CX, 2.85, -7.1).rotation.x = Math.PI / 2;
+    pose(new THREE.CylinderGeometry(0.48, 0.48, 0.04, 32), CREME, scene, CX, 2.85, -6.78).rotation.x = Math.PI / 2;
+    pose(new THREE.BoxGeometry(0.05, 0.36, 0.03), NOIR, scene, CX, 3, -6.74);
+    pose(new THREE.BoxGeometry(0.26, 0.05, 0.03), NOIR, scene, CX + 0.12, 2.85, -6.74);
+    pose(new THREE.PlaneGeometry(4.6, 7), peinture(128, 256, (c, l, h) => {
+      const g = c.createLinearGradient(0, 0, l, h);
+      g.addColorStop(0, '#a9c0bd'); g.addColorStop(0.45, '#dfeae7'); g.addColorStop(0.55, '#8fa9a5'); g.addColorStop(1, '#6d8a84');
+      c.fillStyle = g; c.fillRect(0, 0, l, h);
+    }), scene, CX, 5.6, -7.88);
+    encadre(CX, 5.6, 4.8, 7.2, 0.4, -7.8);
+    encadre(CX, 5.6, 4.2, 6.6, 0.08, -7.74);
+    pose(new THREE.SphereGeometry(0.6, 28, 20), OR, scene, CX, 9.5, -7.7).scale.set(1.3, 0.8, 0.3);
+
+    // Lustre à pampilles, visible sur les écrans hauts
+    const lustre = new THREE.Group();
+    lustre.position.set(4.6, 13.4, -4);
+    scene.add(lustre);
+    pose(new THREE.CylinderGeometry(0.06, 0.06, 14, 10), OR, lustre, 0, 7, 0);
+    pose(new THREE.SphereGeometry(0.4, 24, 18), OR, lustre);
+    pose(new THREE.TorusGeometry(1.9, 0.09, 12, 48), OR, lustre, 0, 0, 0).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2, x = Math.cos(a) * 1.9, z = Math.sin(a) * 1.9;
+      pose(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 12), CREME, lustre, x, 0.35, z);
+      pose(new THREE.SphereGeometry(0.12, 14, 12), new THREE.MeshBasicMaterial({ color: '#ffe3a3' }), lustre, x, 0.74, z).scale.y = 1.6;
+      pose(new THREE.OctahedronGeometry(0.17), BLANC_CRISTAL, lustre, x, -0.35, z).scale.y = 1.6;
+      pose(new THREE.OctahedronGeometry(0.15), BLANC_CRISTAL, lustre, x * 0.5, -0.8, z * 0.5).scale.y = 1.6;
+    }
+    lustre.traverse(o => { o.castShadow = false; });
+
+    // Lampe de bureau en laiton, abat-jour vert
+    pose(new THREE.CylinderGeometry(0.5, 0.6, 0.16, 32), OR, scene, -3.7, 0.08, -1.2);
+    pose(new THREE.CylinderGeometry(0.08, 0.12, 2.6, 16), OR, scene, -3.7, 1.4, -1.2);
+    pose(new THREE.CylinderGeometry(0.55, 1.05, 1, 36), mat('#14603f', 0.25), scene, -3.7, 2.9, -1.2);
+    pose(new THREE.CylinderGeometry(1.07, 1.07, 0.08, 36), OR, scene, -3.7, 2.4, -1.2);
+
+    // Vue de la fenêtre : ciel gris, toits de zinc, tour Eiffel
+    const vue = document.createElement('canvas');
+    vue.width = 512; vue.height = 800;
+    const c2d = vue.getContext('2d');
+    const ciel = c2d.createLinearGradient(0, 0, 0, 800);
+    ciel.addColorStop(0, '#9fb0bd'); ciel.addColorStop(1, '#e3e6e4');
+    c2d.fillStyle = ciel; c2d.fillRect(0, 0, 512, 800);
+    c2d.fillStyle = '#6d6660';
+    c2d.beginPath();
+    c2d.moveTo(176, 90); c2d.lineTo(184, 90);
+    c2d.quadraticCurveTo(196, 400, 290, 620); c2d.lineTo(236, 620);
+    c2d.quadraticCurveTo(180, 520, 124, 620); c2d.lineTo(70, 620);
+    c2d.quadraticCurveTo(164, 400, 176, 90); c2d.fill();
+    c2d.fillRect(150, 300, 60, 12); c2d.fillRect(118, 450, 124, 16);
+    for (const [x, y, l] of [[0, 590, 190], [170, 560, 200], [350, 600, 170]]) {
+      c2d.fillStyle = '#7f8b96';
+      c2d.beginPath(); c2d.moveTo(x, y + 70); c2d.lineTo(x + 22, y); c2d.lineTo(x + l - 22, y); c2d.lineTo(x + l, y + 70); c2d.fill();
+      c2d.fillStyle = '#e2d8c3'; c2d.fillRect(x, y + 70, l, 220);
+      c2d.fillStyle = '#b5583a'; for (let i = 0; i < 4; i++) c2d.fillRect(x + 50 + i * 16, y - 26, 10, 26);
+      c2d.fillStyle = '#4b5560';
+      for (let i = 0; i < 3; i++) { c2d.fillRect(x + 25 + i * (l - 50) / 2.6, y + 24, 20, 34); c2d.fillRect(x + 22 + i * (l - 50) / 2.6, y + 100, 26, 56); }
+    }
+    const paris = new THREE.CanvasTexture(vue);
+    paris.colorSpace = THREE.SRGBColorSpace;
+    const FX = -2.2, FY = 5.2;
+    pose(new THREE.PlaneGeometry(4.6, 7.2), new THREE.MeshBasicMaterial({ map: paris }), scene, FX, FY, -7.96).castShadow = false;
+    encadre(FX, FY, 4.6, 7.2, 0.4, -7.86, STUC);
+    // Rideaux de velours à plis, embrasses dorées, cantonnière
+    for (const c of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const x = FX + c * (3.1 - i * 0.27);
+      pose(new THREE.CylinderGeometry(0.17, 0.22, 14.2, 14), VELOURS, scene, x, 1.9, -7.3 + (i % 2) * 0.14);
+    }
+    for (const c of [-1, 1]) pose(new THREE.BoxGeometry(1.8, 0.2, 0.75), OR, scene, FX + c * 2.45, 2.2, -7.25);
+    for (let i = 0; i < 7; i++) {
+      const x = FX - 3 + i;
+      pose(new THREE.SphereGeometry(0.62, 24, 18), VELOURS, scene, x, 8.8, -7.15).scale.set(1, 1.15, 0.5);
+      pose(new THREE.SphereGeometry(0.11, 14, 10), OR, scene, x, 8, -7.05);
+    }
+    pose(new THREE.BoxGeometry(7.4, 0.35, 0.8), OR, scene, FX, 9.3, -7.2);
+    pose(new THREE.BoxGeometry(0.24, 7.2, 0.14), STUC, scene, FX, FY, -7.86);
+    pose(new THREE.BoxGeometry(4.6, 0.14, 0.12), STUC, scene, FX, FY + 1.6, -7.86);
+    pose(new THREE.BoxGeometry(4.4, 0.1, 0.1), FONTE, scene, FX, FY - 1.9, -7.7);
+    for (let i = 0; i <= 14; i++) pose(new THREE.BoxGeometry(0.05, 1.6, 0.05), FONTE, scene, FX - 2.1 + i * 0.3, FY - 2.7, -7.7);
 
     // Corps du téléphone : profil latéral extrudé sur la largeur
     const telephone = new THREE.Group();
@@ -235,7 +418,7 @@
       const surface = (x, y) => rx * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2 - (y / ry) ** 2));
       pose(new THREE.SphereGeometry(1, 48, 36), PEAU, g).scale.set(rx, ry, rx);
       const nezM = pose(new THREE.SphereGeometry(nez, 28, 20), mat('#e59a78', 0.6), g, 0, -0.12, rx + nez * 0.35);
-      nezM.scale.set(0.85, 1.25, 1.1);
+      nezM.scale.set(0.7, 1.55, 1.15);
       const pupilles = [], paupieres = [], brows = [];
       for (const c of [-1, 1]) {
         const x = c * 0.44, y = 0.3, z = surface(x, y);
@@ -252,7 +435,7 @@
         const r = pose(new THREE.CapsuleGeometry(0.018, 0.7, 4, 8), RIDE, g, 0, y - 0.12, surface(0, y - 0.12) + 0.01);
         r.rotation.z = Math.PI / 2;
       }
-      const moue = pose(new THREE.TorusGeometry(0.3, 0.05, 10, 24, Math.PI), levres, g, 0, -1.0, surface(0, -0.9) + 0.03);
+      const moue = pose(new THREE.TorusGeometry(0.34, 0.035, 10, 24, Math.PI), levres, g, 0, -1.0, surface(0, -0.9) + 0.03);
       moue.scale.y = 0.6;
       const ouverte = pose(new THREE.SphereGeometry(0.3, 28, 20), BOUCHE, g, 0, -0.93, surface(0, -0.93) - 0.02);
       return {
@@ -265,7 +448,7 @@
           for (const i of [0, 1]) {
             const c = i ? 1 : -1;
             pupilles[i].position.x = c * 0.44 + regard * 0.12;
-            paupieres[i].rotation.x = THREE.MathUtils.lerp(0.35, -0.9, surprise);
+            paupieres[i].rotation.x = THREE.MathUtils.lerp(0.45, -0.9, surprise);
             brows[i].position.y = 0.3 + THREE.MathUtils.lerp(0.32, 0.62, surprise);
             brows[i].rotation.z = Math.PI / 2 + c * THREE.MathUtils.lerp(0.42, -0.25, surprise);
           }
@@ -278,8 +461,11 @@
     scene.add(vieux);
     const X = 6.1;
     const DOSSIER = mat('#6b3f22', 0.7), GRIS_FONCE = mat('#4a4f57', 0.9);
-    pose(new THREE.BoxGeometry(4.2, 0.7, 0.35), DOSSIER, vieux, X, 3.6, -5.3);
-    for (const x of [-1.9, 1.9]) pose(new THREE.CylinderGeometry(0.2, 0.2, 9.4, 16), DOSSIER, vieux, X + x, -0.6, -5.3);
+    pose(new THREE.BoxGeometry(3.7, 6.2, 0.3), VELOURS, vieux, X, 1.1, -5.3);
+    pose(new THREE.BoxGeometry(4, 0.3, 0.45), OR, vieux, X, 4.2, -5.3);
+    pose(new THREE.SphereGeometry(0.5, 24, 18), OR, vieux, X, 4.4, -5.3).scale.set(1.8, 0.6, 0.4);
+    for (const c of [-1, 1]) pose(new THREE.SphereGeometry(0.3, 24, 18), OR, vieux, X + c * 1.9, 4.35, -5.3);
+    for (const x of [-1.9, 1.9]) pose(new THREE.CylinderGeometry(0.2, 0.2, 9.4, 16), OR, vieux, X + x, -0.6, -5.3);
     pose(new THREE.CapsuleGeometry(1.55, 3.4, 12, 36), MANCHE, vieux, X, 0.6, -3.7).scale.set(1.12, 1, 0.85);
     pose(new THREE.BoxGeometry(4.2, 0.35, 3.2), DOSSIER, vieux, X, -2.5, -3.9);
     for (const c of [-1, 1]) {
@@ -288,23 +474,31 @@
       pose(new THREE.CapsuleGeometry(0.5, 2.4, 8, 24), GRIS_FONCE, vieux, X + c * 0.8, -3.3, -1.5);
       pose(new THREE.SphereGeometry(0.55, 24, 16), NOIR, vieux, X + c * 0.8, -5, -1.1).scale.set(0.9, 0.55, 1.5);
     }
-    const plastron = pose(new THREE.SphereGeometry(0.75, 28, 20), POIGNET, vieux, X, 2.75, -2.86);
-    plastron.scale.set(0.75, 1.3, 0.5);
-    pose(new THREE.CylinderGeometry(0.55, 0.7, 1.4, 28), PEAU, vieux, X, 4.1, -3.6);
+    // Costume strict : plastron, col dur, cravate, revers, rosette rouge
+    pose(new THREE.SphereGeometry(0.75, 28, 20), POIGNET, vieux, X, 2.85, -2.72).scale.set(0.6, 1.2, 0.3);
+    pose(new THREE.CylinderGeometry(0.42, 0.5, 1.6, 28), PEAU, vieux, X, 4.1, -3.5);
+    pose(new THREE.CylinderGeometry(0.52, 0.62, 0.55, 32), POIGNET, vieux, X, 3.8, -3.5);
+    const CRAVATE = mat('#5c1424', 0.5), REVERS = mat('#2a2d37', 0.8);
+    pose(new THREE.SphereGeometry(0.17, 20, 14), CRAVATE, vieux, X, 3.52, -2.68);
+    pose(new THREE.BoxGeometry(0.3, 1.5, 0.08), CRAVATE, vieux, X, 2.75, -2.41).rotation.x = -0.2;
     for (const c of [-1, 1]) {
-      const noeud = pose(new THREE.ConeGeometry(0.27, 0.5, 20), ROUGE, vieux, X + c * 0.24, 3.62, -2.62);
-      noeud.rotation.z = c * Math.PI / 2;
+      const revers = pose(new THREE.BoxGeometry(0.4, 1.9, 0.1), REVERS, vieux, X + c * 0.46, 2.75, -2.5);
+      revers.rotation.set(-0.3, c * 0.25, -c * 0.24);
     }
-    const teteVieux = creeTete(vieux, { rx: 1.25, ry: 1.5, nez: 0.4, levres: RIDE, sourcils: { r: 0.12, mat: GRIS, rides: true } });
+    pose(new THREE.SphereGeometry(0.09, 16, 12), ROUGE, vieux, X + 0.66, 3, -2.42);
+    const teteVieux = creeTete(vieux, { rx: 1.1, ry: 1.6, nez: 0.32, levres: RIDE, sourcils: { r: 0.075, mat: GRIS, rides: true } });
     teteVieux.g.position.set(X, 5.9, -3.3);
+    // Cheveux plaqués en arrière, front dégarni, fine moustache, lunettes
+    const ARGENT = mat('#a9abb3', 0.45);
+    pose(new THREE.SphereGeometry(1.17, 40, 28), ARGENT, teteVieux.g, 0, 0.5, -0.3).scale.set(1, 1.08, 0.95);
     for (const c of [-1, 1]) {
-      for (const [y, z, r] of [[0.45, -0.35, 0.42], [0.1, -0.6, 0.45], [-0.3, -0.65, 0.36]]) pose(new THREE.SphereGeometry(r, 20, 16), GRIS, teteVieux.g, c * 1.0, y, z);
-      const moustache = pose(new THREE.CapsuleGeometry(0.13, 0.38, 8, 14), GRIS, teteVieux.g, c * 0.25, -0.6, 1.24);
-      moustache.rotation.z = Math.PI / 2 - c * 0.35;
+      const moustache = pose(new THREE.CapsuleGeometry(0.055, 0.3, 8, 14), ARGENT, teteVieux.g, c * 0.2, -0.66, 1.06);
+      moustache.rotation.z = Math.PI / 2 - c * 0.25;
+      pose(new THREE.TorusGeometry(0.34, 0.035, 10, 32), NOIR, teteVieux.g, c * 0.44, 0.27, 1.24);
+      const branche = pose(new THREE.CapsuleGeometry(0.03, 1.1, 6, 10), NOIR, teteVieux.g, c * 0.95, 0.3, 0.62);
+      branche.rotation.set(Math.PI / 2, 0, c * 0.32);
     }
-    const beret = pose(new THREE.SphereGeometry(1.35, 40, 24), NOIR, teteVieux.g, -0.12, 1.22, -0.1);
-    beret.scale.y = 0.34; beret.rotation.z = 0.12;
-    pose(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 10), NOIR, teteVieux.g, -0.17, 1.75, -0.1);
+    pose(new THREE.CapsuleGeometry(0.03, 0.14, 6, 10), NOIR, teteVieux.g, 0, 0.32, 1.25).rotation.z = Math.PI / 2;
 
     const brasDroit = creeBras(scene, 2.75, 0.62, MANCHE, POIGNET);
     const EPAULE_D = new THREE.Vector3(X - 1.65, 2.75, -3.6);
@@ -316,7 +510,21 @@
     // La vieille, debout ; le groupe pivote aux pieds pour se pencher
     const vieille = new THREE.Group();
     scene.add(vieille);
-    const ROBE = mat('#7b4b94', 0.85), CHEVEUX = mat('#c9c5d3', 0.9), DORE = mat('#d4a017', 0.3);
+    // Tailleur en tweed
+    const tweed = document.createElement('canvas');
+    tweed.width = tweed.height = 128;
+    const ct = tweed.getContext('2d');
+    ct.fillStyle = '#e6dccb'; ct.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 1400; i++) {
+      ct.fillStyle = ['#2b3557', '#b98a93', '#ffffff', '#8b8577'][i % 4];
+      ct.fillRect((i * 37) % 128, (i * 61 + (i >> 5) * 7) % 128, i % 8 < 4 ? 4 : 2, i % 8 < 4 ? 1 : 3);
+    }
+    const motif = new THREE.CanvasTexture(tweed);
+    motif.colorSpace = THREE.SRGBColorSpace;
+    motif.wrapS = motif.wrapT = THREE.RepeatWrapping;
+    motif.repeat.set(4, 4);
+    const ROBE = new THREE.MeshStandardMaterial({ map: motif, roughness: 1 }), MARINE = mat('#1f2947', 0.8);
+    const CHEVEUX = mat('#cfc6b4', 0.5), DORE = mat('#d4a017', 0.3);
     pose(new THREE.CylinderGeometry(1.15, 2.1, 9.4, 40), ROBE, vieille, 0, 4.7, 0).scale.z = 0.8;
     pose(new THREE.SphereGeometry(1.5, 36, 24), ROBE, vieille, 0, 8.6, 0).scale.set(1, 0.85, 0.85);
     pose(new THREE.CylinderGeometry(0.42, 0.6, 1.3, 24), PEAU, vieille, 0, 10.1, 0.1);
@@ -324,23 +532,30 @@
       const a = i / 15 * Math.PI * 2;
       pose(new THREE.SphereGeometry(0.13, 16, 12), BLANC, vieille, Math.cos(a) * 0.72, 9.75 - Math.sin(a) * 0.16, 0.2 + Math.sin(a) * 0.72);
     }
-    const teteVieille = creeTete(vieille, { rx: 1.12, ry: 1.42, nez: 0.3, levres: mat('#b3123a', 0.4), sourcils: { r: 0.05, mat: NOIR, rides: true } });
+    const teteVieille = creeTete(vieille, { rx: 1.02, ry: 1.5, nez: 0.26, levres: mat('#b3123a', 0.4), sourcils: { r: 0.04, mat: NOIR, rides: true } });
     teteVieille.g.position.set(0, 11.7, 0.3);
-    pose(new THREE.SphereGeometry(1.24, 40, 28), CHEVEUX, teteVieille.g, 0, 0.42, -0.36).scale.set(1.02, 1.05, 0.95);
-    pose(new THREE.SphereGeometry(0.62, 28, 20), CHEVEUX, teteVieille.g, 0, 1.85, -0.35);
-    for (const c of [-1, 1]) {
-      pose(new THREE.TorusGeometry(0.36, 0.045, 10, 32), DORE, teteVieille.g, c * 0.44, 0.28, 1.27);
-      pose(new THREE.SphereGeometry(0.12, 16, 12), DORE, teteVieille.g, c * 1.2, -0.35, 0.05);
+    pose(new THREE.SphereGeometry(1.12, 40, 28), CHEVEUX, teteVieille.g, 0, 0.46, -0.3).scale.set(1, 1.08, 0.95);
+    pose(new THREE.SphereGeometry(0.5, 28, 20), CHEVEUX, teteVieille.g, 0, 1.75, -0.5).scale.y = 0.8;
+    pose(new THREE.TorusGeometry(0.72, 0.12, 14, 40), MARINE, vieille, 0, 9.62, 0.1).rotation.x = Math.PI / 2 - 0.15;
+    for (const [y, z] of [[8.5, 1.3], [7.75, 1.22], [7, 1.13], [6.25, 1.19]]) {
+      pose(new THREE.BoxGeometry(0.34, 0.8, 0.1), MARINE, vieille, 0, y, z - 0.04);
+      pose(new THREE.SphereGeometry(0.12, 18, 14), DORE, vieille, 0, y, z + 0.04);
     }
-    pose(new THREE.CapsuleGeometry(0.04, 0.12, 6, 10), DORE, teteVieille.g, 0, 0.3, 1.29).rotation.z = Math.PI / 2;
-    const brasIndex = creeBras(vieille, 2.1, 0.45, ROBE, BLANC);
-    const brasHanche = creeBras(vieille, 2.1, 0.45, ROBE, BLANC);
+    pose(new THREE.SphereGeometry(0.17, 20, 14), DORE, vieille, 0.75, 8.95, 1.12);
+    for (const c of [-1, 1]) {
+      pose(new THREE.TorusGeometry(0.36, 0.045, 10, 32), DORE, teteVieille.g, c * 0.44, 0.28, 1.17);
+      pose(new THREE.SphereGeometry(0.13, 16, 12), BLANC, teteVieille.g, c * 1.1, -0.35, 0.05);
+    }
+    pose(new THREE.CapsuleGeometry(0.04, 0.12, 6, 10), DORE, teteVieille.g, 0, 0.3, 1.19).rotation.z = Math.PI / 2;
+    const brasIndex = creeBras(vieille, 2.1, 0.45, ROBE, MARINE);
+    const brasHanche = creeBras(vieille, 2.1, 0.45, ROBE, MARINE);
     brasHanche(new THREE.Vector3(1.25, 8.7, 0), new THREE.Vector3(1.75, 5.9, 0.9), new THREE.Vector3(1, 0, -0.2));
     pose(new THREE.SphereGeometry(0.4, 24, 18), PEAU, vieille, 1.6, 5.7, 1.0);
     const index = new THREE.Group();
     vieille.add(index);
     pose(new THREE.SphereGeometry(0.4, 24, 18), PEAU, index).scale.set(1, 0.85, 0.85);
-    pose(new THREE.CapsuleGeometry(0.11, 0.6, 8, 14), PEAU, index, -0.55, 0.05, 0).rotation.z = Math.PI / 2;
+    const doigtTendu = pose(new THREE.CapsuleGeometry(0.11, 0.6, 8, 14), PEAU, index, -0.55, 0.05, 0);
+    doigtTendu.rotation.z = Math.PI / 2;
 
     // Cordon spiralé entre le corps et le combiné
     class Spirale extends THREE.Curve {
@@ -375,7 +590,7 @@
     const v3 = (...a) => new THREE.Vector3(...a);
     const ROT_REPOS = new THREE.Quaternion();
     const ROT_OREILLE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0, Math.PI / 2, 'XYZ'));
-    const OREILLE = v3(X - 1.9, 4.85, -2.6);
+    const OREILLE = v3(X - 1.76, 4.85, -2.6);
     const TOUR = new THREE.Quaternion();
     const bulle = document.getElementById('bulle'), texte = document.getElementById('texte');
     const cadre = document.getElementById('cadre'), queue = document.getElementById('queue');
@@ -603,7 +818,7 @@
       const pv = parle('vieux');
       const agace = doux(borne(t, T.vieille)) * (1 - doux(borne(t, [DIALOGUE[1].fin, DIALOGUE[1].fin + 0.4])));
       teteVieux.anime(pv, Math.max(stupeur, enHesitation ? 0.35 : 0), enHesitation ? Math.sin(hesite * 14) : agace);
-      teteVieux.g.rotation.set(pv * 0.06, agace * 0.35, enHesitation ? Math.sin(hesite * 6) * 0.06 : 0);
+      teteVieux.g.rotation.set(-0.05 + pv * 0.03, agace * 0.35, enHesitation ? Math.sin(hesite * 6) * 0.06 : 0);
       const main2 = v3(X + 1.1, 0.42 + stupeur * 2.6 + (stupeur ? Math.sin(t * 16) * 0.12 : 0), -1.4);
       poing.position.copy(main2);
       brasGauche(EPAULE_G, main2.clone().add(v3(0.25, 0.1, -0.35)), v3(1, -0.4, -0.2));
@@ -611,12 +826,15 @@
       // La vieille arrive de la droite et se penche vers lui
       const arrive = doux(borne(t, T.vieille)), pp = parle('vieille');
       vieille.visible = arrive > 0;
-      vieille.position.set(11.4 + 11 * (1 - arrive), -5.2, -4.6);
-      vieille.rotation.z = 0.15 * arrive + pp * 0.03;
+      // Elle se penche pour souffler la phrase, puis se redresse, la main ramenée devant elle
+      const redresse = doux(borne(t, [DIALOGUE[1].fin, DIALOGUE[1].fin + 0.7]));
+      vieille.position.set(11.4 - 0.7 * redresse + 11 * (1 - arrive), -5.2, -4.6);
+      vieille.rotation.z = mix(0.15, 0.06, redresse) * arrive;
       teteVieille.anime(pp, stupeur * 0.8, -1);
-      teteVieille.g.rotation.set(0.05 + pp * 0.08, -0.4, 0);
+      teteVieille.g.rotation.set(-0.06 + pp * 0.05, -0.4, 0);
       const secoue = pp ? Math.sin(t * 13) * 0.3 : 0;
-      index.position.set(-1.9, 8.1 + secoue, 2.3);
+      index.position.set(mix(-1.9, 0.1, redresse), mix(8.1, 6.5, redresse) + secoue, mix(2.3, 1.6, redresse));
+      doigtTendu.visible = redresse < 0.5;
       index.rotation.z = secoue * 0.5;
       brasIndex(v3(-1.2, 8.7, 0.1), index.position.clone().add(v3(0.3, -0.05, -0.1)), v3(-0.3, -1, 0));
 
@@ -665,7 +883,14 @@
       if (!enCours) requestAnimationFrame(boucle);
     });
     dimensionne();
-    if (fige !== null) dessine(instant = Number(fige)); else requestAnimationFrame(boucle);
+    const accueil = document.getElementById('accueil');
+    document.getElementById('demarrer').addEventListener('click', () => {
+      accueil.hidden = true;
+      document.getElementById('rejouer').hidden = false;
+      requestAnimationFrame(boucle);
+    });
+    if (fige !== null) accueil.hidden = true;
+    dessine(instant = Number(fige ?? 0));
   </script>
 </body>
 </html>
