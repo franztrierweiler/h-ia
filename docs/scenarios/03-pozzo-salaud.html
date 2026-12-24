@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pozzo le robot... gros salaud !</title>
   <style>
+    @font-face { font-family: Poppins; font-weight: 600; src: url(../vendor/poppins/Poppins-SemiBold.ttf); font-display: swap; }
     @font-face { font-family: Limelight; src: url(../vendor/limelight/Limelight-Regular.ttf); font-display: swap; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Gill Sans MT", "Gill Sans", Futura, "Century Gothic", "Segoe UI", system-ui, sans-serif; }
     #scene, #textes { position: fixed; inset: 0; margin: auto; display: block; }
@@ -30,10 +31,11 @@
 
     // Repères de temps, en secondes
     const T = {
-      salon: 0, fume: 6.5, portrait2: 10.1, yeux: 11.9, portrait3: 14.1, rouge: 16.6, complices: 19.4, bottes: 21.6, escarpins: 23.3, debout: 25, portrait4: 26.7, toc: 29.2, porte: 30.5, ouvre: [31.2, 32.5], sourit: [35.5, 36],
-      torse: 39.2, zip: [39.6, 40.9], volets: [41, 41.6], moteur: [41.6, 43.8], tombe: [44.2, 45.3], bof: 45.5,
-      cb: 47.6, pose: [48.2, 48.45], donne: 52.2, tpe1: 54.8, sueur: 57.4, dessous: 60, redresse: 64, as: 67, tpe2: 69.4, chauffe: 71.8, craque: 73.5,
-      picon: 75.2, releve: 77.8, cri: 81.6, doigt: 85.8, leve: [86.3, 86.55], titre: 87.8, fin: 92.2
+      salon: 0, fume: 6.5, portrait2: 10.1, yeux: 11.9, portrait3: 14.1, rouge: 16.6, complices: 19.4, jambes: 21.6, bottes: 26.4, escarpins: 28.1, debout: 29.8, portrait4: 31.5, toc: 34, porte: 35.3, ouvre: [36.1, 40.1], marche: [39.9, 41.7], surprise: 41.8, sourit: [44.1, 44.6],
+      prend: [44.5, 45.2], ote: [45.4, 46.1], salue: [46.5, 47.3], sadique: 48.3, pose1: [51.6, 52.4], carte: [51.8, 52.4], interet: 54, champagne: 56, vante: 57.8,
+      torse: 60.9, zip: [61.3, 62.6], volets: [62.7, 63.3], moteur: [63.3, 65.5], tombe: [65.9, 67], bof: 67.2,
+      cb: 69.3, pose: [69.9, 70.15], donne: 73.9, tpe1: 76.5, jeu1: 79.1, sueur: 82.5, dessous: 85.1, redresse: 89.1, as: 92.1, jeu2: 94.5, tpe2: 98.3, col: 100.7, chauffe: 103.1, craque: 104.8,
+      picon: 106.5, releve: 109.1, cri: 112.9, appel: 117, doigt: 120, leve: [120.8, 121.05], titre: 122.7, fin: 127.1
     };
 
     const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -240,6 +242,11 @@
     }
     // Couloir derrière la porte : rayons de lumière
     const halo = lignes(suite(40, i => { const a = i * Math.PI / 20 + 0.05; return [v3(Math.cos(a) * 1.2, 1.5 + Math.sin(a) * 1.2, AV + 3), v3(Math.cos(a) * 5, 1.5 + Math.sin(a) * 5, AV + 3)]; }), scene, '#5a5a5a');
+    halo.material = new THREE.LineBasicMaterial();
+    // Filet de lumière qui s'élargit au sol, et pénombre du couloir qui se dissipe
+    const rai = anime(salon, '#8c8c8c', (o = 0.5) => suite(15, i => { const x = (i / 7 - 1) * o; return [v3(x, 0.012, AV - 0.1), v3(x * 2.4, 0.012, AV - 5)]; }));
+    const fente = anime(salon, '#fff', (o = 0) => [-1, 1].map(k => [v3(k * o, 0, AV + 0.02), v3(k * o, 3.5, AV + 0.02)]));
+    const penombre = place(new THREE.Mesh(new THREE.PlaneGeometry(2.1, 3.5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, side: THREE.DoubleSide, depthWrite: false })), salon, 0, 1.75, AV + 0.12);
 
     // ---------- Mobilier ----------
     const table = place(new THREE.Group(), salon, 0, 0, 0);
@@ -293,7 +300,7 @@
 
     // ---------- Personnages ----------
     // Tête : demi-axes a, b, c ; la mâchoire s'affine vers le bas
-    function creeTete(parent, { a = 0.083, b = 0.122, c = 0.1, menton = 0.36, vieux = false, homme = false, levre = '#fff', gris = '#fff' } = {}) {
+    function creeTete(parent, { a = 0.083, b = 0.122, c = 0.1, menton = 0.36, vieux = false, homme = false, levre = '#fff', gris = '#fff', couleur = false } = {}) {
       const g = new THREE.Group(); parent.add(g);
       const w = y => y < 0 ? 1 - menton * y * y : 1;
       const geo = new THREE.SphereGeometry(1, 36, 28), q = geo.attributes.position;
@@ -307,6 +314,7 @@
       for (const s of [-1, 1]) {
         const yc = place(new THREE.Group(), yeux), cc = place(new THREE.Group(), clos), ic = place(new THREE.Group(), iris); cotes.push([yc, cc, ic]);
         const Y = -0.02, haut = [[s * 0.17, Y - 0.03], [s * 0.3, Y + (vieux ? 0.09 : 0.06)], [s * 0.45, Y + (vieux ? 0.09 : 0.068)], [s * 0.62, Y + 0.02]], bas = [[s * 0.17, Y - 0.03], [s * 0.38, Y - 0.08], [s * 0.6, Y]];
+        if (couleur) aplat([...haut, ...bas.slice().reverse()], yc, '#fffdf6', 1.012);
         lignes([courbe(haut), courbe(haut.map(([x, y]) => [x, y + 0.018])), courbe(bas)], yc, '#fff');
         lignes([courbe(haut.map(([x, y], i) => [x, y + 0.075 - i * 0.008]))], yc, '#777');
         if (!homme && !vieux) { lignes([0, 1, 2].map(i => [sur(s * (0.5 + i * 0.05), Y + 0.08 - i * 0.02), sur(s * (0.57 + i * 0.07), Y + 0.15 - i * 0.03)]), g, '#fff'); aplat([[s * 0.43, Y + 0.09], [s * 0.62, Y + 0.02], [s * 0.72, Y + 0.09], [s * 0.6, Y + 0.09]], yc, '#fff'); }
@@ -326,6 +334,7 @@
       if (!vieux) { aplat([[0, Y], ...hautL.slice().reverse(), [0, Y]], ferme, levre); aplat([[-L * 0.8, Y + 0.005], [-0.1, Y - 0.085], [0.1, Y - 0.085], [L * 0.8, Y + 0.012]], ferme, levre); lignes([courbe([[-L, Y + 0.035], [0, Y], [L, Y + 0.05]], 14, 1.03)], ferme, '#000'); }
       else lignes([courbe(hautL)], ferme, '#fff');
       const O = vieux ? 0.2 : 0.1;
+      if (couleur) aplat([[-L * 0.9, Y], [0, Y + 0.05], [L * 0.9, Y], [L * 0.55, Y - O], [0, Y - O * 1.35], [-L * 0.55, Y - O]], ouverte, '#5c1018', 1.012);
       lignes([courbe([[-L * 0.9, Y], ...(vieux ? [[0, Y + 0.05]] : [[-0.07, Y + 0.08], [0.07, Y + 0.08]]), [L * 0.9, Y]], 16), courbe([[-L * 0.9, Y], [-L * 0.55, Y - O], [0, Y - O * 1.35], [L * 0.55, Y - O], [L * 0.9, Y]], 16), courbe([[-L * 0.7, Y + 0.012], [0, Y + 0.02], [L * 0.7, Y + 0.012]], 8)], ouverte, '#fff');
       if (!vieux) { aplat([[-L * 0.9, Y], [-0.07, Y + 0.08], [0.07, Y + 0.08], [L * 0.9, Y], [0, Y + 0.035]], ouverte, levre); }
       ouverte.visible = clos.visible = false;
@@ -341,34 +350,102 @@
       return m;
     };
     // Talon aiguille et semelle rouge, seule touche de couleur hors Pozzo ; cheville en (x, 0.1, z)
-    const CUIR = '#303030', SEMELLE = '#e0102f';
-    const talon = (g, x, z) => {
-      forme([[x, 0.098, z - 0.004 - 0.045, 0.017, 0.013], [x, 0.072, z - 0.055, 0.0085, 0.007], [x, 0.035, z - 0.056, 0.0045, 0.004], [x, 0, z - 0.054, 0.003, 0.003]], g, '#fff', { n: 10, sub: 5, dedans: CUIR, recul: 0.002 });
-      forme([[x, 0.088, z - 0.048, 0.016, 0.003], [x, 0.06, z - 0.004, 0.017, 0.003], [x, 0.027, z + 0.046, 0.022, 0.003], [x, 0.006, z + 0.1, 0.027, 0.003], [x, 0.003, z + 0.15, 0.017, 0.003], [x, 0.003, z + 0.192, 0.003, 0.002]], g, SEMELLE, { n: 12, sub: 5, dedans: SEMELLE, recul: 0.001 });
+    const CUIR = '#0d0d0d', SEMELLE = '#e0102f';
+    // Surface tendue entre deux paramètres u et v, de 0 à 1
+    const toile3 = (f, nu, nv, envers) => {
+      const pos = [], idx = [];
+      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pos.push(...f(i / nu, j / nv));
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, b = a + nv + 1; idx.push(...(envers ? [a, a + 1, b, a + 1, b + 1, b] : [a, b, a + 1, a + 1, b, b + 1])); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    const escarpin = (g, x, z) => {
-      forme([[x, 0.17, z - 0.026, 0.021], [x, 0.122, z - 0.014, 0.023, 0.026], [x, 0.08, z + 0.035, 0.023, 0.021], [x, 0.045, z + 0.085, 0.022, 0.013]], g, '#fff', { n: 14, sub: 5 });
-      // Tige décolletée, bout pointu, reflet du vernis
-      forme([[x, 0.112, z - 0.047, 0.018, 0.02], [x, 0.08, z - 0.006, 0.0245, 0.018], [x, 0.046, z + 0.045, 0.0275, 0.0155], [x, 0.023, z + 0.1, 0.0295, 0.0145], [x, 0.015, z + 0.15, 0.019, 0.011], [x, 0.01, z + 0.196, 0.0025, 0.004]], g, '#fff', { n: 16, sub: 6, dedans: CUIR, recul: 0.003 }).traits([suite(16, k => [0.5 + k / 15 * 0.42, 2.6]), suite(12, k => [0.55 + k / 11 * 0.3, 2.45]), suite(12, k => [0.05 + k / 11 * 0.4, -1.2])], '#b5b5b5');
-      talon(g, x, z);
+    // Reflet du cuir : fuseau posé sur la surface f, trois teintes emboîtées
+    const eclat = (f, g, u0, u1, v0, v1, l, fort = true) => (fort ? ['#4a4a4a', '#9a9a9a', '#f4f4f4'] : ['#2c2c2c', '#454545', '#6a6a6a']).forEach((c, n) => {
+      const q = 1 - n * 0.27, d = (1 - q) * 0.35;
+      g.add(new THREE.Mesh(toile3((a, b) => f(mix(u0, u1, d + a * (1 - 2 * d)), mix(v0, v1, d + a * (1 - 2 * d)) + (b * 2 - 1) * l * q * Math.sin(Math.PI * a) ** 0.8, 1 + n * 0.3), 16, 2), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.6 - n * 0.4, polygonOffsetUnits: 1 - n })));
+    });
+    // Chaussure à talon aiguille, cheville en (x, 0.1, z) : semelle cambrée, tige tendue entre la semelle et le bord du haut
+    const soulier = (parent, x, z, haut, ouvert = true) => {
+      const g = place(new THREE.Group(), parent, x, 0, z), c3 = pts => { const k = new THREE.CatmullRomCurve3(pts.map(q => v3(...q)), false, 'centripetal'); return u => k.getPoint(u); };
+      const bas = c3([[0, 0.094, -0.06], [0.013, 0.094, -0.054], [0.0185, 0.09, -0.036], [0.0165, 0.076, -0.01], [0.0145, 0.052, 0.022], [0.0185, 0.026, 0.055], [0.0265, 0.008, 0.088], [0.0275, 0.004, 0.115], [0.0205, 0.004, 0.15], [0.0095, 0.006, 0.182], [0, 0.009, 0.205]]);
+      const dessus = c3(haut);
+      // k : écart à la surface, pour y poser les reflets
+      const tige = s => (u, v, k = 0) => { const a = bas(u), b = dessus(u), q = Math.max(0, Math.min(1, v)) * Math.PI / 2, m = 0.0035 * Math.sin(q * 2); return v3(s * (b.x + (a.x - b.x) * Math.cos(q) + m + k * 0.0004), a.y + (b.y - a.y) * Math.sin(q) + k * 0.0004, mix(a.z, b.z, v) - (u < 0.12 ? m * (1 - u / 0.12) : 0)); };
+      for (const s of [-1, 1]) rond(toile3(tige(s), 48, 10, s > 0), g, '#fff', 0, 0, 0, CUIR, 0.003);
+      // Semelle rouge, légèrement bombée
+      g.add(new THREE.Mesh(toile3((u, v) => { const a = bas(0.06 + u * 0.94), w = v * 2 - 1; return v3(a.x * w * 1.02, a.y - 0.001 - 0.0045 * (1 - w ** 4), a.z); }, 40, 8), new THREE.MeshBasicMaterial({ color: SEMELLE, side: THREE.DoubleSide })));
+      for (const s of [-1, 1]) lignes([suite(49, i => tige(s)(i / 48, 0)), ...(ouvert ? [suite(49, i => tige(s)(i / 48, 1, 1)).slice(0, 34)] : [])], g, '#fff');
+      // Talon : large à l'emboîtage, puis effilé ; face avant rouge
+      const T3 = [[-0.043, 0.0175, 0.0165, 0.093], [-0.05, 0.0125, 0.0115, 0.08], [-0.0555, 0.0075, 0.0068, 0.06], [-0.0575, 0.0048, 0.0045, 0.035], [-0.058, 0.0036, 0.0034, 0.012], [-0.0578, 0.0039, 0.0037, 0]], ct = c3(T3.map(([zz, l, p]) => [zz, l, p])), cy = c3(T3.map(q => [q[3], 0, 0]));
+      const tal = (u, a, k = 1) => { const q = ct(u); return v3(Math.sin(a) * q.y * k, cy(u).x, q.x + Math.cos(a) * q.z * k); };
+      rond(toile3((u, v) => tal(u, v * Math.PI * 2), 24, 20), g, '#fff', 0, 0, 0, CUIR, 0.002);
+      g.add(new THREE.Mesh(toile3((u, v) => tal(0.08 + u * 0.91, (v * 2 - 1) * 1.2, 1.12), 20, 6), new THREE.MeshBasicMaterial({ color: SEMELLE, side: THREE.DoubleSide })));
+      for (const s of [-1, 1]) eclat((u, v, k) => tal(u, s * v, 1.02 + k * 0.01), g, 0.12, 0.9, 2.1, 2.1, 0.22);
+      return { g, tige };
+    };
+    // Escarpin verni : décolleté profond, bout pointu
+    const escarpin = (parent, x, z) => {
+      const pied = place(new THREE.Group(), parent, x, 0, z), { g, tige } = soulier(pied, 0, 0, [[0, 0.152, -0.054], [0.0125, 0.146, -0.048], [0.0205, 0.126, -0.03], [0.0225, 0.1, -0.004], [0.0225, 0.075, 0.026], [0.0225, 0.056, 0.056], [0.0175, 0.047, 0.083], [0, 0.043, 0.098], [0, 0.034, 0.13], [0, 0.023, 0.17], [0, 0.0105, 0.206]]);
+      // Pied : cou-de-pied, malléoles, amorce des orteils
+      forme([[0, 0.156, -0.022, 0.0165, 0.0165], [0, 0.14, -0.0205, 0.0182, 0.019], [0, 0.122, -0.012, 0.0205, 0.026], [0, 0.103, 0.012, 0.0205, 0.024], [0, 0.074, 0.05, 0.02, 0.017], [0, 0.047, 0.086, 0.0175, 0.01], [0, 0.03, 0.112, 0.012, 0.006]], pied, '#fff', { n: 16, sub: 6, recul: 0.03 }).material = NYLON;
+      { const talon = new THREE.SphereGeometry(1, 20, 14); talon.scale(0.0165, 0.023, 0.024); rond(talon, pied, '#fff', 0, 0.112, -0.027, '#000', 0.03).material = NYLON; }
+      for (const s of [-1, 1]) {
+        eclat(tige(s), g, 0.6, 0.93, 0.62, 0.55, 0.13); eclat(tige(s), g, 0.17, 0.44, 0.62, 0.66, 0.15); eclat(tige(s), g, 0.04, 0.13, 0.55, 0.5, 0.2); eclat(tige(s), g, 0.44, 0.66, 0.28, 0.24, 0.1, false);
+      }
+      return g;
     };
     // Botte haute en cuir souple, jusque sous le genou : jambe en suivant les points donnés
-    const botte = (g, pts, x, z) => {
-      const m = forme([...pts, [x, 0.115, z - 0.018, 0.027, 0.03], [x, 0.08, z + 0.03, 0.0275, 0.024], [x, 0.044, z + 0.082, 0.029, 0.018], [x, 0.018, z + 0.145, 0.021, 0.012], [x, 0.01, z + 0.196, 0.0025, 0.004]], g, '#fff', { n: 18, sub: 7, dedans: CUIR, recul: 0.003 });
-      const tour = u => suite(31, k => [u, k / 30 * Math.PI * 2]), pli = (u, a, l) => suite(14, k => [u + 0.012 * Math.sin(k / 13 * Math.PI), a + k / 13 * l]);
-      m.traits([tour(0.01), tour(0.035)], '#fff').traits([suite(50, k => [0.05 + k / 49 * 0.42, 1.5]), pli(0.4, 2.3, 1.5), pli(0.44, 2.6, 1.4), pli(0.48, 2.2, 1.6), pli(0.52, 2.7, 1.2)], '#8a8a8a').traits([suite(40, k => [0.07 + k / 39 * 0.28, 2.75]), suite(30, k => [0.1 + k / 29 * 0.2, 2.6]), suite(20, k => [0.66 + k / 19 * 0.25, 2.6])], '#d8d8d8');
-      talon(g, x, z);
+    const botte = (parent, pts, x, z) => {
+      const { g, tige } = soulier(parent, x, z, [[0, 0.165, -0.044], [0.01, 0.165, -0.041], [0.019, 0.165, -0.031], [0.022, 0.164, -0.016], [0.02, 0.16, -0.002], [0.013, 0.15, 0.007], [0.005, 0.131, 0.021], [0, 0.102, 0.05], [0, 0.068, 0.098], [0, 0.034, 0.152], [0, 0.0115, 0.206]], false);
+      const m = forme([...pts, [x, 0.16, z - 0.017, 0.0285, 0.031], [x, 0.135, z - 0.013, 0.026, 0.03], [x, 0.11, z - 0.008, 0.017, 0.024]], parent, '#fff', { n: 20, sub: 8, dedans: CUIR, recul: 0.005 });
+      const jambe = (u, a, k) => m.sur(u, a, 1.012 + k * 0.006), tour = u => suite(31, k => [u, k / 30 * Math.PI * 2]), pli = (u, a, l, h = 0.02) => suite(14, k => [u + h * Math.sin(k / 13 * Math.PI), a + k / 13 * l]);
+      m.traits([tour(0.01), tour(0.035)], '#fff').traits([suite(60, k => [0.04 + k / 59 * 0.94, 1.5]), suite(60, k => [0.04 + k / 59 * 0.94, -1.5])], '#8a8a8a');
+      // Plis souples de la cheville
+      m.traits([pli(0.7, 2.2, 1.7), pli(0.76, 2.6, 1.5), pli(0.83, 2.1, 1.9), pli(0.9, 2.5, 1.5), pli(0.74, -0.7, 1.3), pli(0.86, -0.8, 1.5)], '#8a8a8a');
+      for (const a of [0.7, -0.7, 2.5, -2.5]) eclat(jambe, m, 0.07, 0.66, a, a * 0.96, 0.2);
+      for (const a of [1.15, -1.15]) eclat(jambe, m, 0.1, 0.6, a, a, 0.09, false);
+      for (const a of [0.6, -0.6, 2.6, -2.6]) eclat(jambe, m, 0.78, 0.9, a, a, 0.3);
+      for (const s of [-1, 1]) {
+        eclat(tige(s), g, 0.62, 0.92, 0.66, 0.55, 0.14); eclat(tige(s), g, 0.07, 0.2, 0.4, 0.36, 0.12); eclat(tige(s), g, 0.36, 0.58, 0.5, 0.6, 0.13, false);
+        lignes([[[0.4, 1], [0.47, 0.75], [0.5, 0.5]], [[0.52, 1], [0.57, 0.74], [0.58, 0.5]], [[0.62, 1], [0.66, 0.78]]].map(l => suite(12, i => { const k = i / 11 * (l.length - 1), n = Math.min(l.length - 2, Math.floor(k)); return tige(s)(mix(l[n][0], l[n + 1][0], k - n), mix(l[n][1], l[n + 1][1], k - n), 1); })), g, '#8a8a8a');
+      }
     };
+    // Jambe galbée, de la cuisse à la cheville : genou fin, mollet haut et rond, cheville étroite
+    const galbe = (cuisse, genou, cheville) => {
+      const C = v3(...cuisse), K = v3(...genou), A = v3(...cheville), d = A.clone().sub(K), n = d.clone().normalize(), dos = C.clone().sub(K); dos.addScaledVector(n, -dos.dot(n)).normalize();
+      return [[...C, 0.05], ...[[0, 0, 0.0445], [0.12, 0.002, 0.0395], [0.3, 0.0135, 0.0475], [0.48, 0.0115, 0.0425], [0.68, 0.003, 0.029], [0.86, -0.001, 0.0205], [1, 0, 0.0185], [1.07, 0, 0.007]].map(([k, e, l]) => [...K.clone().addScaledVector(d, k).addScaledVector(dos, e), l])];
+    };
+    // Nylon : voile gris, plus clair de face et plus dense sur les bords, maille fine visible de près, reflet satiné
+    const NYLON = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2,
+      vertexShader: `varying vec3 n, v, q; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; q = position; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying vec3 n, v, q; void main() {
+        vec3 N = normalize(n), V = normalize(v); if (dot(N, V) < 0.) N = -N;
+        float f = dot(N, V), g = mix(.012, .082, pow(f, 1.5));
+        // Maille en losanges, effacée quand elle devient plus fine que l'image
+        vec2 m = vec2(q.y * 480. + (q.x + q.z) * 420., q.y * 480. - (q.x + q.z) * 420.);
+        vec2 e = fwidth(m); float net = 1. - smoothstep(.6, 1.5, max(e.x, e.y));
+        vec2 l = pow(abs(sin(m)), vec2(6.)); g *= 1. - .5 * net * max(l.x, l.y);
+        // Satin : reflet étroit et halo doux
+        float h = max(0., dot(N, normalize(normalize(vec3(-.75, .25, .7)) + V)));
+        g += .2 * pow(h, 50.) + .06 * pow(h, 8.);
+        gl_FragColor = vec4(vec3(g * .98, g, g * 1.03), 1.);
+        #include <colorspace_fragment>
+      }`
+    });
+    // Bas : la matière, et la couture fine à l'arrière (av : angle de l'avant)
+    const satin = (m, av, u0, u1) => { m.material = NYLON; if (u1 > u0) m.traits([suite(50, l => [mix(u0, u1, l / 49), av + Math.PI])], '#050505'); return m; };
     // bras : pour chaque côté, [coude, poignet, direction de la main]
-    function femme({ x, z, rot, assise = true, bras, gants = false, tailleur = false, bottes = false, perles = false, tient = -1 }) { // tient : main qui porte les cartes
+    function femme({ x, z, rot, assise = true, bras, gants = false, tailleur = false, bottes = false, perles = false, tient = -1, souple = false }) { // tient : main qui porte les cartes
       const g = place(new THREE.Group(), salon, x, assise ? 0.02 : 0, z); g.rotation.y = rot;
       const H = assise ? 0 : 0.4;
-      if (assise) {
+      if (souple) { /* robe et jambes : voir animeJambes */ } else if (assise) {
         // Robe fourreau au genou, jambes inclinées du même côté
         const j = forme([[0, 0.505, 0.53, 0.145, 0.075], [0, 0.55, 0.38, 0.16, 0.09], [0, 0.57, 0.2, 0.172, 0.105], [0, 0.57, 0.05, 0.185, 0.13], [0, 0.62, -0.06, 0.16, 0.12]], g);
         j.traits([-0.9, -0.45, 0, 0.45, 0.9].map((a, i) => suite(30, k => [k / 29 * (0.4 + (i % 3) * 0.12), a * (1 - 0.3 * k / 29)])), '#6c6c6c').traits([suite(36, k => [0.04, k / 35 * Math.PI * 2])], '#aaa');
-        for (const s of [-1, 1]) { forme(bottes ? [[s * 0.068, 0.49, 0.47, 0.05], [s * 0.066 + 0.01, 0.44, 0.535, 0.049], [s * 0.06 + 0.024, 0.392, 0.543, 0.044]] : [[s * 0.068, 0.49, 0.47, 0.05], [s * 0.066 + 0.01, 0.44, 0.535, 0.05], [s * 0.056 + 0.05, 0.3, 0.55, 0.044], [s * 0.046 + 0.09, 0.17, 0.555, 0.028], [s * 0.043 + 0.11, 0.13, 0.558, 0.021]], g);
-          if (bottes) botte(g, [[s * 0.06 + 0.024, 0.4, 0.543, 0.053], [s * 0.056 + 0.05, 0.3, 0.55, 0.048], [s * 0.048 + 0.085, 0.19, 0.555, 0.032]], s * 0.043 + 0.112, 0.575); else escarpin(g, s * 0.043 + 0.112, 0.58); }
+        for (const s of [-1, 1]) {
+          if (bottes) satin(forme([[s * 0.068, 0.49, 0.47, 0.05], [s * 0.066 + 0.01, 0.44, 0.535, 0.0455], [s * 0.06 + 0.024, 0.392, 0.543, 0.041]], g), 0, 0, 0);
+          else satin(forme(galbe([s * 0.068, 0.49, 0.47], [s * 0.066 + 0.01, 0.44, 0.535], [s * 0.043 + 0.11, 0.13, 0.558]), g), Math.PI, 0.16, 0.97);
+          if (bottes) botte(g, [[s * 0.06 + 0.024, 0.4, 0.543, 0.048], [s * 0.058 + 0.036, 0.345, 0.538, 0.052], [s * 0.056 + 0.054, 0.285, 0.541, 0.046], [s * 0.048 + 0.085, 0.2, 0.555, 0.0315]], s * 0.043 + 0.112, 0.575); else escarpin(g, s * 0.043 + 0.112, 0.58); }
       } else {
         // Jupe de tailleur à mi-cuisse
         forme([[0.025, 0.675, 0.005, 0.185, 0.122], [0.015, 0.78, 0, 0.182, 0.13], [0, 0.88, 0, 0.178, 0.135], [0, 1.04, 0, 0.13, 0.1]], g).traits([suite(20, k => [k / 19 * 0.6, 0.5]), suite(36, k => [0.04, k / 35 * Math.PI * 2])], '#888');
@@ -376,41 +453,81 @@
         for (const s of [-1, 1]) {
           const px = s < 0 ? -0.13 : 0.24, X = h => mix(px, s * 0.085 + 0.01, Math.min(1, h / 0.8)), pied = place(new THREE.Group(), g, px, 0, s < 0 ? 0 : 0.05); pied.rotation.y = s * 0.38;
           const Zp = h => (s < 0 ? 0 : 0.05) * (1 - h / 0.8);
-          forme([[px, 0.14, -0.022 + Zp(0), 0.021], [X(0.19), 0.19, -0.014 + Zp(0.19), 0.027], [X(0.32), 0.32, -0.02 + Zp(0.32), 0.043], [X(0.45), 0.45, -0.004 + Zp(0.45), 0.041], [X(0.52), 0.52, Zp(0.52), 0.045], [X(0.74), 0.74, 0, 0.062]], g);
+          satin(forme([[0.115, -0.018, 0.007], [0.14, -0.022, 0.0185], [0.2, -0.023, 0.0215], [0.27, -0.029, 0.031], [0.35, -0.036, 0.043], [0.42, -0.028, 0.0415], [0.485, -0.006, 0.038], [0.53, 0.004, 0.0425], [0.61, 0.002, 0.0485], [0.74, 0, 0.061]].map(([h, z, l]) => { const c = Math.max(0, Math.min(1, (0.4 - h) / 0.26)); return [mix(X(h), px - 0.022 * Math.sin(s * 0.38), c), h, z + mix(Zp(h), Zp(0), c), l]; }), g), 0, 0.12, 0.74);
           escarpin(pied, 0, 0);
         }
       }
       const y = h => h + H;
-      const buste = forme([[0, y(0.58), -0.05, 0.155, 0.12], [0, y(0.76), -0.045, 0.115, 0.09], [0, y(0.93), -0.03, 0.148, 0.112], [0, y(1.06), -0.04, 0.168, 0.09], [0, y(1.15), -0.045, 0.11, 0.06], [0, y(1.2), -0.035, 0.045, 0.045], [0, y(1.32), -0.01, 0.042, 0.045]], g);
+      const haut = place(new THREE.Group(), g, 0, y(0.6), -0.05), corps = place(new THREE.Group(), haut, 0, -y(0.6), 0.05); // le buste pivote aux hanches
+      const buste = forme([[0, y(0.58), -0.05, 0.155, 0.12], [0, y(0.76), -0.045, 0.115, 0.09], [0, y(0.93), -0.03, 0.148, 0.112], [0, y(1.06), -0.04, 0.168, 0.09], [0, y(1.15), -0.045, 0.11, 0.06], [0, y(1.2), -0.035, 0.045, 0.045], [0, y(1.32), -0.01, 0.042, 0.045]], corps);
       if (tailleur) {
         buste.traits([[[0.62, -0.5], [0.45, -0.3], [0.22, 0]], [[0.62, 0.5], [0.45, 0.3], [0.22, 0]], [[0.62, -0.5], [0.52, -0.75], [0.47, -0.55], [0.22, 0]], [[0.62, 0.5], [0.52, 0.75], [0.47, 0.55], [0.22, 0]], [[0.22, 0], [0, 0]], suite(23, k => [0.17, k / 22 * Math.PI * 2])], '#fff');
-        if (!assise) forme([[0, 0.92, -0.01, 0.2, 0.15], [0, 1.02, -0.03, 0.17, 0.125], [0, 1.14, -0.045, 0.12, 0.095]], g).traits([[[0, 0.15], [1, 0]], [[0.3, 0.7], [0.36, 1.2]], [[0.3, -0.7], [0.36, -1.2]]], '#fff');
+        if (!assise) forme([[0, 0.92, -0.01, 0.2, 0.15], [0, 1.02, -0.03, 0.17, 0.125], [0, 1.14, -0.045, 0.12, 0.095]], corps).traits([[[0, 0.15], [1, 0]], [[0.3, 0.7], [0.36, 1.2]], [[0.3, -0.7], [0.36, -1.2]]], '#fff');
       } else {
         // Robe fourreau unie : encolure ronde, emmanchures, pinces
         buste.traits([suite(17, k => [0.66 - 0.06 * Math.sin(k / 16 * Math.PI), -1.35 + k / 16 * 2.7])], '#fff');
         buste.traits([-0.55, 0.55].map(a => suite(10, k => [0.05 + k / 9 * 0.33, a * (0.8 + 0.2 * k / 9)])), '#555');
       }
       // Chaîne fine et pendentif
-      if (perles) { const l = suite(24, i => buste.sur(0.77 - 0.13 * Math.sin(i / 23 * Math.PI), -1.5 + i / 23 * 3, 1.04)); lignes([l], g, '#ccc'); rond(new THREE.SphereGeometry(0.006, 10, 8), g, '#fff', ...buste.sur(0.63, 0, 1.08), '#ddd', 0.001); }
+      if (perles) { const l = suite(24, i => buste.sur(0.77 - 0.13 * Math.sin(i / 23 * Math.PI), -1.5 + i / 23 * 3, 1.04)); lignes([l], corps, '#ccc'); rond(new THREE.SphereGeometry(0.006, 10, 8), corps, '#fff', ...buste.sur(0.63, 0, 1.08), '#ddd', 0.001); }
       const mains = [-1, 1].map((s, i) => {
+        if (souple && i !== tient) return null;
         const [c, p, d] = bras[i].map(q => v3(q[0], q[1] + H, q[2])); d.y -= H;
         const ep = v3(s * 0.165, y(1.08), -0.04);
-        const a = forme([[ep.x * 0.72, ep.y + 0.035, ep.z, 0.03], [...ep, tailleur ? 0.056 : 0.046], [...ep.clone().lerp(c, 0.5), tailleur ? 0.047 : 0.038], [...c, 0.035], [...c.clone().lerp(p, 0.5), 0.031], [...p, 0.021]], g, '#fff', { n: 16 });
+        const a = forme([[ep.x * 0.72, ep.y + 0.035, ep.z, 0.03], [...ep, tailleur ? 0.056 : 0.046], [...ep.clone().lerp(c, 0.5), tailleur ? 0.047 : 0.038], [...c, 0.035], [...c.clone().lerp(p, 0.5), 0.031], [...p, 0.021]], corps, '#fff', { n: 16 });
         a.traits([suite(17, k => [tailleur ? 0.93 : gants ? 0.46 : 0.95, k / 16 * Math.PI * 2]), suite(17, k => [tailleur ? 0.96 : gants ? 0.49 : 0.97, k / 16 * Math.PI * 2])], '#ccc');
-        if (i !== tient) return main(g, p, d);
+        if (i !== tient) return main(corps, p, d);
         // Doigts devant l'éventail, repliés vers les cartes ; pouce derrière
-        const m = main(g, p, v3(0, 1, 0), '#fff', 1.12); m.rotation.set(-0.12, Math.PI, 0);
-        const e = eventail(g, p.x, p.y + 0.062, p.z - 0.036); e.rotation.x = -0.16;
+        const m = main(corps, p, v3(0, 1, 0), '#fff', 1.12); m.rotation.set(-0.12, Math.PI, 0);
+        const e = eventail(corps, p.x, p.y + 0.062, p.z - 0.036); e.rotation.x = -0.16;
         return m;
       });
-      const cou = place(new THREE.Group(), g, 0, y(1.375), 0.015); cou.scale.setScalar(1.14);
-      return { g, mains, cou, rot }; // la tête, dessinée comme en gros plan, est posée plus bas
+      const cou = place(new THREE.Group(), corps, 0, y(1.375), 0.015); cou.scale.setScalar(1.14);
+      return { g, mains, cou, rot, haut, corps }; // la tête, dessinée comme en gros plan, est posée plus bas
     }
     finesse = 0.3; // les joueuses sont dessinées d'un trait plus fin
     // La fumeuse, les deux complices, celle qui reste debout
     const F1 = femme({ x: -1.9, z: -0.3, rot: 1.05, tailleur: true, bottes: true, bras: [[[-0.3, 0.86, 0.1], [-0.22, 1.12, 0.26], [0.15, 1, 0.15]], [[0.29, 0.84, 0.12], [0.2, 0.87, 0.36], [0, 1, 0]]], tient: 1 });
-    const F2 = femme({ x: -0.37, z: -1.62, rot: 0.12, tient: 1, bras: [[[-0.26, 0.82, 0.06], [-0.11, 0.7, 0.32], [0.25, -0.12, 1]], [[0.28, 0.83, 0.1], [0.07, 0.91, 0.36], [0, 1, 0]]] });
-    const F3 = femme({ x: 0.4, z: -1.62, rot: -0.12, perles: true, tient: 0, bras: [[[-0.28, 0.83, 0.1], [-0.07, 0.91, 0.36], [0, 1, 0]], [[0.26, 0.82, 0.06], [0.11, 0.7, 0.32], [-0.25, -0.12, 1]]] });
+    const F2 = femme({ x: -0.37, z: -1.62, rot: 0.12, tient: 1, souple: true, bras: [[[-0.26, 0.82, 0.06], [-0.11, 0.7, 0.32], [0.25, -0.12, 1]], [[0.28, 0.83, 0.1], [0.07, 0.91, 0.36], [0, 1, 0]]] });
+    const F3 = femme({ x: 0.4, z: -1.62, rot: -0.12, perles: true, tient: 0, souple: true, bras: [[[-0.28, 0.83, 0.1], [-0.07, 0.91, 0.36], [0, 1, 0]], [[0.26, 0.82, 0.06], [0.11, 0.7, 0.32], [-0.25, -0.12, 1]]] });
+    // Jambes, robe et bras libre de la troisième joueuse : elle recroise les jambes et lisse son bas
+    const animeJambes = (f, c = 1) => { // c : côté du bras libre
+      const pieds = [-1, 1].map(() => { const p = place(new THREE.Group(), f.g); p.chausse = escarpin(p, 0, 0); return p; }), paume = main(f.corps, v3(0, 0, 0), v3(0, 1, 0));
+      const AXE = v3(0, 1, 0), flex = a => new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), a);
+      const assiette = (haut, avant, a) => { const y = haut.clone().normalize(), z = avant.clone().addScaledVector(y, -avant.dot(y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)).multiply(flex(a)); };
+      const POSE = {
+        sol: s => [[[s * 0.045, 0.485, 0.47], [s * 0.042 + 0.005, 0.435, 0.535], [s * 0.036 + 0.02, 0.3, 0.555], [s * 0.03 + 0.035, 0.17, 0.56], [s * 0.028 + 0.04, 0.13, 0.562]], assiette(AXE, v3(0, 0, 1), 0)],
+        leve: s => [[[s * 0.06, 0.55, 0.42], [s * 0.06, 0.56, 0.53], [s * 0.05, 0.47, 0.67], [s * 0.04, 0.375, 0.78], [s * 0.036, 0.34, 0.82]], assiette(v3(0, 0.6, -0.75), v3(0, 0.5, 1), 0.55)],
+        tendue: s => [[[s * 0.06, 0.55, 0.42], [s * 0.056, 0.565, 0.535], [s * 0.045, 0.58, 0.72], [s * 0.035, 0.595, 0.88], [s * 0.03, 0.6, 0.945]], assiette(v3(0, -0.05, -0.41), v3(0, 1, 0), 0.12)],
+        croise: s => [[[s * 0.035, 0.56, 0.42], [-s * 0.005, 0.57, 0.53], [-s * 0.065, 0.46, 0.61], [-s * 0.125, 0.33, 0.655], [-s * 0.15, 0.285, 0.67]], assiette(v3(s * 0.4, 1, -0.32), v3(-s * 0.35, 0, 1), 0.4)]
+      };
+      let objets = [], cle = '';
+      const jette = () => { objets.forEach(o => { o.parent.remove(o); o.traverse(q => q.geometry?.dispose()); }); objets = []; };
+      return ({ G, D, croix, prise = 0, lisse: u = 0.5, glisse = 0 }) => { // G, D : [pose, pose, avancée] ; prise : main sur la jambe ; lisse : hauteur de la main, du genou (0) à la cheville (1) ; glisse : escarpin droit déchaussé, pendu aux orteils
+        const n = JSON.stringify([G, D, croix, prise, u, glisse].map(q => typeof q === 'number' ? +q.toFixed(3) : q)); if (n === cle) return; cle = n; jette();
+        const avant = finesse; finesse = 0.3;
+        const robe = forme([[0, 0.505 + 0.04 * croix, 0.53, 0.145 - 0.02 * croix, 0.075 + 0.015 * croix], [0, 0.55 + 0.012 * croix, 0.38, 0.16, 0.09], [0, 0.57, 0.2, 0.172, 0.105], [0, 0.57, 0.05, 0.185, 0.13], [0, 0.62, -0.06, 0.16, 0.12]], f.g);
+        robe.traits([-0.9, -0.45, 0, 0.45, 0.9].map((a, i) => suite(30, k => [k / 29 * (0.4 + (i % 3) * 0.12), a * (1 - 0.3 * k / 29)])), '#6c6c6c').traits([suite(36, k => [0.04, k / 35 * Math.PI * 2])], '#aaa'); objets.push(robe);
+        const jambes = [D, G].map(([a, b, k], i) => {
+          const s = i ? 1 : -1, [pa, qa] = POSE[a](s), [pb, qb] = POSE[b](s), pts = pa.map((q, m) => q.map((v, c) => mix(v, pb[m][c], k)));
+          const m = satin(forme(galbe(pts[0], pts[1], pts[4]), f.g), Math.PI, 0.16, 0.97), q = qa.clone().slerp(qb, k); objets.push(m);
+          pieds[i].quaternion.copy(q); pieds[i].position.set(...pts[4]).sub(v3(0, 0.13, -0.02).applyQuaternion(q));
+          return m;
+        });
+        { const q = pieds[0].chausse, o = v3(0, 0.03, 0.125); q.rotation.x = -0.55 * glisse; q.position.copy(o).sub(o.clone().applyQuaternion(q.quaternion)); }
+        // Le buste se penche, la main suit le bas de la cheville vers le genou
+        f.haut.rotation.x = 0.8 * prise; f.g.updateMatrixWorld(true);
+        const local = q => f.corps.worldToLocal(f.g.localToWorld(q)), cible = local(jambes[0].sur(u, 2.5, 1.2)), sens = local(jambes[0].sur(Math.min(1, u + 0.25), 2.6, 1.1)).sub(cible).normalize();
+        const ep = v3(c * 0.165, 1.08, -0.04), pg = v3(c * 0.11, 0.7, 0.32).lerp(cible.clone().addScaledVector(sens, -0.07), prise), dir = v3(-c * 0.25, -0.12, 1).normalize().lerp(sens, prise).normalize();
+        const v = pg.clone().sub(ep), l = Math.min(0.585, v.length()); v.normalize(); pg.copy(ep).addScaledVector(v, l);
+        const pole = v3(c * 0.9, -0.35, -0.4), h = Math.sqrt(Math.max(0, 0.3 * 0.3 - l * l / 4)); pole.addScaledVector(v, -pole.dot(v)).normalize();
+        const coude = ep.clone().addScaledVector(v, l / 2).addScaledVector(pole, h);
+        const bras = forme([[ep.x * 0.72, ep.y + 0.035, ep.z, 0.03], [...ep, 0.046], [...ep.clone().lerp(coude, 0.5), 0.038], [...coude, 0.035], [...coude.clone().lerp(pg, 0.5), 0.031], [...pg, 0.021]], f.corps, '#fff', { n: 16 }); objets.push(bras);
+        paume.position.copy(pg); paume.quaternion.setFromUnitVectors(AXE, dir);
+        finesse = avant;
+      };
+    };
+    const jambes3 = animeJambes(F3), jambes2 = animeJambes(F2, -1);
     // Campée, mains sur les hanches
     const F4 = femme({ x: 1.55, z: -0.85, rot: -0.75, assise: false, tailleur: true, bras: [[[-0.4, 0.85, -0.07], [-0.205, 0.66, 0.05], [1, -0.22, 0.3]], [[0.4, 0.85, -0.07], [0.205, 0.66, 0.05], [-1, -0.22, 0.3]]] });
     finesse = 1;
@@ -590,66 +707,7 @@
       profil4.rotation.z = -0.06;
     }
 
-    // Chaussures dessinées d'après photo, de trois quarts : escarpins vernis et bottes de cuir, talon aiguille, semelle rouge
-    const ecrin = (parent, cx, cy, e, z) => {
-      const g = place(new THREE.Group(), parent, 0, 0, z), { L, aplat, trace } = atelier(g), Q = l => l.map(([x, y]) => [560 + (x - cx) * e, 360 + (y - cy) * e]);
-      return {
-        g, courbe: (l, n = 40) => L(Q(l), n), plat: (l, c, k) => surface(l, g, c, k), tache: (l, c, k) => aplat(Q(l), c, k, 90), trace: (l, c, k) => trace(l, c, k),
-        // Reflet : trois teintes emboîtées, du gris au blanc
-        reflet(l, k, force = 1) { const n = l.length - 1, m = l.slice(0, n).reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n], [0, 0]), h = l.length >> 1; [['#3d3d3d', '#5e5e5e', '#8f8f8f'], ['#5a5a5a', '#a0a0a0', '#f2f2f2']][force].forEach((c, i) => { const r = 1 - i * 0.24; aplat(Q(l.map(([x, y], j) => { const v = l[(n - j + n) % n], mx = (x + v[0]) / 2, my = (y + v[1]) / 2; return [mix(m[0], mix(mx, x, r), 1 - i * 0.1), mix(m[1], mix(my, y, r), 1 - i * 0.1)]; })), c, k + i * 0.0006, 90); }); }
-      };
-    };
-    const entreC = (A, B, k) => A.map((q, i) => q.clone().lerp(B[i], k));
-    const escarpinVerni = (parent, z) => {
-      const { g, courbe, plat, tache, trace, reflet } = ecrin(parent, 262, 226, 1.5, z);
-      const bout = courbe([[88, 387], [104, 372], [134, 352], [164, 332], [187, 317]], 30), proche = courbe([[187, 317], [204, 326], [230, 332], [258, 333], [286, 329], [308, 315], [330, 289], [354, 253], [378, 213], [396, 174], [408, 136], [417, 98], [425, 68], [433, 54]], 90), loin = courbe([[187, 317], [206, 311], [230, 294], [262, 256], [298, 208], [334, 160], [366, 114], [388, 80], [406, 60], [420, 53], [433, 54]], 90);
-      const arriere = courbe([[433, 54], [447, 65], [461, 88], [472, 117], [476, 144], [472, 168], [461, 190]], 40), cambre = courbe([[461, 190], [442, 199], [424, 210], [411, 243], [397, 288], [383, 332], [370, 362], [354, 379], [328, 387], [270, 391], [190, 395], [130, 396], [98, 393], [88, 387]], 100);
-      // Talon aiguille : dos noir, face avant rouge
-      const talonAr = courbe([[474, 158], [464, 192], [455, 224], [448, 270], [443, 318], [441, 367]], 50), talonAv = courbe([[424, 208], [425, 236], [428, 280], [430, 324], [430, 367]], 50);
-      plat([...talonAr, ...talonAv.slice().reverse()], '#0e0e0e', 0); plat([...entreC(talonAr, talonAv, 0.3).slice(11), ...talonAv.slice(4).reverse()], SEMELLE, 0.001); trace([talonAr, talonAv.slice(6), [talonAr.at(-1), talonAv.at(-1)]], '#fff', 0.002); trace([entreC(talonAr, talonAv, 0.3).slice(6)], '#777', 0.002); trace([entreC(talonAr, talonAv, 0.14).slice(10, 46)], '#a8a8a8', 0.0025);
-      // Semelle rouge, visible sous l'avant-pied et la cambrure
-      tache([[424, 210], [411, 243], [397, 288], [383, 332], [370, 362], [354, 379], [328, 387], [270, 391], [190, 395], [130, 396], [98, 393], [128, 401], [190, 401], [270, 399], [334, 395], [364, 385], [380, 364], [393, 332], [406, 288], [418, 246], [430, 214], [424, 210]], SEMELLE, 0.001);
-      // Doublure claire
-      plat([...loin, ...proche.slice().reverse()], '#4a4a4a', 0.002); trace([0.2, 0.4, 0.6, 0.8].map(k => entreC(loin, proche, k).slice(6, 86)), '#6d6d6d', 0.0025);
-      // Cuir verni
-      plat([...bout, ...proche, ...arriere, ...cambre], '#0e0e0e', 0.003);
-      reflet([[424, 84], [417, 120], [408, 156], [394, 192], [374, 232], [352, 268], [334, 296], [346, 298], [366, 272], [392, 232], [414, 196], [440, 160], [430, 146], [430, 112], [424, 84]], 0.004);
-      reflet([[108, 377], [138, 359], [168, 341], [184, 327], [180, 341], [206, 343], [246, 346], [282, 341], [250, 353], [206, 354], [160, 362], [108, 377]], 0.004);
-      reflet([[300, 338], [326, 314], [340, 306], [336, 326], [318, 350], [296, 372], [276, 380], [288, 362], [284, 350], [300, 338]], 0.004, 0);
-      reflet([[449, 82], [459, 102], [465, 126], [464, 146], [457, 128], [452, 106], [449, 82]], 0.004); reflet([[412, 226], [402, 262], [390, 300], [378, 334], [384, 300], [396, 260], [412, 226]], 0.004, 0);
-      trace([bout, proche, arriere, cambre.slice(16)], '#fff', 0.007); trace([loin], '#e0e0e0', 0.007);
-      // Piqûre le long du décolleté
-      const piqure = courbe([[184, 322], [203, 331], [230, 337], [259, 338], [289, 334], [312, 319], [335, 292], [359, 256], [383, 216], [401, 176], [413, 137], [422, 99], [430, 70]], 150); trace(piqure.filter((_, i) => i % 2 === 0).slice(0, -1).map((q, i) => [q, piqure[i * 2 + 1]]), '#9a9a9a', 0.007);
-      return g;
-    };
-    const botteCuir = (parent, z) => {
-      const { g, courbe, plat, tache, trace, reflet } = ecrin(parent, 300, 390, 1.45, z);
-      const ar = courbe([[232, 82], [238, 150], [247, 230], [257, 310], [266, 380], [268, 420], [258, 456], [250, 484], [252, 508]], 90), av = courbe([[394, 88], [392, 150], [387, 230], [379, 310], [371, 370], [366, 420], [368, 470], [378, 526], [398, 576]], 90), pied = courbe([[398, 576], [418, 608], [442, 640], [462, 666], [471, 683]], 30), dessousB = courbe([[471, 683], [458, 689], [430, 687], [400, 675], [370, 650], [344, 614], [320, 576], [298, 546], [276, 526], [252, 508]], 80);
-      // Talon aiguille
-      const ta = courbe([[250, 490], [249, 530], [254, 590], [259, 640], [262, 676]], 40), tv = courbe([[300, 547], [284, 562], [276, 600], [272, 640], [271, 676]], 40);
-      plat([...ta, ...tv.slice().reverse()], '#0e0e0e', 0); plat([...entreC(ta, tv, 0.62).slice(4), ...tv.slice(2).reverse()], SEMELLE, 0.001); trace([ta, tv, [ta.at(-1), tv.at(-1)]], '#fff', 0.002); trace([entreC(ta, tv, 0.22).slice(5, 38)], '#a8a8a8', 0.002);
-      tache([[298, 546], [320, 576], [344, 614], [370, 650], [400, 675], [430, 687], [458, 689], [471, 683], [460, 695], [428, 695], [395, 684], [362, 659], [335, 622], [310, 582], [290, 552], [298, 546]], SEMELLE, 0.001);
-      // Tige, puis ouverture et doublure
-      const bordB = courbe([[232, 82], [250, 93], [300, 99], [350, 98], [394, 88]], 40), bordH = courbe([[232, 82], [262, 70], [312, 66], [362, 71], [394, 88]], 40);
-      plat([...bordB, ...av, ...pied, ...dessousB, ...ar.slice().reverse()], '#0e0e0e', 0.003); plat([...bordH, ...bordB.slice().reverse()], '#4a4a4a', 0.0032); trace([0.35, 0.65].map(k => entreC(bordH, bordB, k)), '#707070', 0.0034);
-      // Galbe : fines lignes qui suivent la jambe
-      trace([0.05, 0.1, 0.8, 0.86, 0.91, 0.95].map(k => entreC(ar, av, k).slice(5, 80)), '#3a3a3a', 0.0036);
-      // Reflets du cuir
-      reflet([[318, 118], [326, 180], [330, 250], [328, 320], [318, 384], [308, 330], [306, 250], [308, 180], [318, 118]], 0.004); reflet([[366, 116], [368, 190], [363, 270], [355, 340], [355, 270], [359, 190], [366, 116]], 0.004, 0); reflet([[252, 130], [260, 210], [270, 300], [276, 370], [266, 310], [256, 220], [252, 130]], 0.004, 0);
-      reflet([[300, 424], [326, 414], [352, 422], [340, 438], [316, 446], [298, 440], [300, 424]], 0.004); reflet([[312, 478], [336, 470], [354, 486], [352, 520], [340, 540], [330, 510], [312, 478]], 0.004, 0);
-      reflet([[362, 540], [382, 566], [404, 602], [430, 640], [452, 668], [426, 656], [398, 622], [374, 580], [362, 540]], 0.004); reflet([[262, 462], [274, 474], [280, 500], [270, 502], [260, 486], [262, 462]], 0.004);
-      // Plis souples de la cheville
-      trace([[[366, 400], [344, 410], [318, 408], [300, 398]], [[367, 440], [346, 454], [316, 460], [296, 452]], [[368, 462], [350, 470], [330, 468]], [[372, 500], [356, 496], [344, 482]], [[266, 404], [284, 414], [294, 430]], [[262, 446], [280, 444], [294, 456]], [[384, 548], [364, 546], [346, 556], [336, 572]], [[394, 572], [376, 576], [364, 590]]].map(l => courbe(l, 22)), '#8a8a8a', 0.0062);
-      // Couture de côté, piquée
-      const cout = courbe([[284, 98], [289, 190], [294, 290], [296, 380], [292, 450], [292, 500], [300, 546]], 200); trace([cout], '#5c5c5c', 0.0062); trace(suite(66, i => [cout[i * 3].clone().add(v3(0.012, 0, 0)), cout[i * 3 + 2].clone().add(v3(0.012, 0, 0))]), '#b5b5b5', 0.0062);
-      trace([ar, av, pied, dessousB, bordB, bordH], '#fff', 0.007); trace([courbe([[233, 90], [251, 101], [300, 107], [350, 106], [394, 96]], 40)], '#9a9a9a', 0.007);
-      return g;
-    };
-    const paire = (y, modele, dx, dy, e) => {
-      const g = place(new THREE.Group(), scene, 0, y, 0); modele(g, 0.05); const b = modele(g, -0.05); b.position.x = dx; b.position.y = dy; b.scale.setScalar(e); return g;
-    };
     const profil4Bas = as4.position.y;
-    const planBottes = paire(-160, botteCuir, -0.78, 0.12, 0.97), planEscarpins = paire(-180, escarpinVerni, -0.24, 0.17, 0.97);
     // Portrait de la troisième joueuse : profil, chignon flou, regard au loin
     const visageProfil = (g, o) => {
       const { L, F, aplat, trace, boucle3, levreBas, dessus } = atelier(g, o), plat = (l, c, z, ou = g) => surface(l, ou, c, z);
@@ -747,11 +805,19 @@
     const levre3 = (l, x, k) => v3(x * (1 + 0.09 * k), lp(l, x) * (1 - 0.1 * k) + 0.17 * k * x * x, 0), rang = suite(61, i => mix(-1, 1, i / 60));
     const contour3 = anime(bouche3, '#fff', (k = 0) => [...[LH, LM, LB].map(l => rang.map(x => levre3(l, x, k))), rang.map(x => levre3(LM, x, k).add(v3(0, -0.008, 0))), ...[-1, 1].map(s => suite(8, i => levre3(LM, s, k).add(v3(s * 0.02 + s * 0.05 * k * Math.sin(i / 7 * Math.PI), (i / 7 - 0.5) * (0.06 + 0.2 * k), 0))))]);
     const stries = (k, a, b, pas) => suite(170, i => { const x = Math.min(b, Math.max(a, mix(-0.985, 0.985, i / 169))), bas = i % 2, [h, m] = bas ? [LM, LB] : [LH, LM], y = q => levre3(h, x, k).lerp(levre3(m, x, k), q), f = Math.abs(Math.abs(x) - (bas ? 0.25 : 0.32)) < 0.09 ? 0.3 : 0; return [y(0.04), y(0.5 - f / 2), ...(pas ? [y(0.96)] : [y(0.5 + f / 2)])]; });
-    const nu = anime(bouche3, '#4a4a4a', (k = 0) => stries(k, -1, 1, true)), peint = anime(bouche3, '#e8e8e8', (k = 0, b = -1) => stries(k, -1, b, true)); peint.o.position.z = 0.002;
-    const lueur = anime(bouche3, '#ffffff', (k = 0) => [-1, 1].flatMap(s => suite(9, i => suite(12, q => { const x = s * 0.27 + (q / 11 - 0.5) * 0.26; return levre3(LM, x, k).lerp(levre3(LB, x, k), 0.36 + i * 0.022 + 0.06 * Math.cos((q / 11 - 0.5) * 3)); })))); lueur.o.position.z = 0.004;
+    // Rouge à lèvres : teinte naturelle sombre, puis aplat rouge vif jusqu'où le bâton est passé
+    const aplatLevres = (c, z) => {
+      const g = new THREE.BufferGeometry(), n = 80, idx = []; g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((n + 1) * 9), 3));
+      for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } g.setIndex(idx);
+      const o = place(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })), bouche3, 0, 0, z); o.frustumCulled = false;
+      return (k, fin) => { for (let i = 0; i <= n; i++) [LH, LM, LB].forEach((l, j) => { const q = levre3(l, mix(-1, fin, i / n), k); g.attributes.position.setXYZ(i * 3 + j, q.x, q.y, 0); }); g.attributes.position.needsUpdate = true; };
+    };
+    const fondNu = aplatLevres('#4a0c14', -0.004), fondPeint = aplatLevres(SEMELLE, -0.002);
+    const nu = anime(bouche3, '#6d1a24', (k = 0) => stries(k, -1, 1, true)), peint = anime(bouche3, '#ff4a5c', (k = 0, b = -1) => stries(k, -1, b, true)); peint.o.position.z = 0.002;
+    const lueur = anime(bouche3, '#ffd5da', (k = 0) => [-1, 1].flatMap(s => suite(9, i => suite(12, q => { const x = s * 0.27 + (q / 11 - 0.5) * 0.26; return levre3(LM, x, k).lerp(levre3(LB, x, k), 0.36 + i * 0.022 + 0.06 * Math.cos((q / 11 - 0.5) * 3)); })))); lueur.o.position.z = 0.004;
     lignes([lisse([[-0.36, 1.05], [-0.42, 0.9], [-0.3, 0.83], [-0.17, 0.87], [0, 0.79], [0.17, 0.87], [0.3, 0.83], [0.42, 0.9], [0.36, 1.05]], 50), lisse([[-0.075, 0.74], [-0.09, 0.55], [-0.13, 0.42]], 10), lisse([[0.075, 0.74], [0.09, 0.55], [0.13, 0.42]], 10), lisse([[-0.32, -0.62], [0, -0.68], [0.32, -0.62]], 16), lisse([[-0.75, -1.05], [-0.35, -1.32], [0, -1.38], [0.35, -1.32], [0.75, -1.05]], 30)], bouche3, '#666');
     const tubeRouge = place(new THREE.Group(), bouche3, 0, 0, 0.1);
-    forme([[0, 0, 0, 0.05, 0.05], [0.015, -0.05, 0, 0.095, 0.095], [0, -0.15, 0, 0.11, 0.11], [0, -0.42, 0, 0.11, 0.11]], tubeRouge, '#fff', { dedans: '#8c8c8c', recul: 0.005 });
+    forme([[0, 0, 0, 0.05, 0.05], [0.015, -0.05, 0, 0.095, 0.095], [0, -0.15, 0, 0.11, 0.11], [0, -0.42, 0, 0.11, 0.11]], tubeRouge, '#ff8a96', { dedans: SEMELLE, recul: 0.005 });
     angles(new THREE.CylinderGeometry(0.135, 0.135, 0.25, 24), tubeRouge, '#ddd', 0, -0.5, 0); angles(new THREE.CylinderGeometry(0.17, 0.17, 0.75, 12), tubeRouge, '#fff', 0, -0.98, 0);
     tubeRouge.rotation.z = 0.5;
     // As caché dans la pochette du blazer de la quatrième
@@ -787,7 +853,8 @@
     boite(4.4, 3.7, 0.06, robot, '#2c7fa8', 0, -0.35, -1.08, '#000');
     for (const s of [-1, 1]) { boite(0.06, 3.7, 2.2, robot, BLEU, s * 2.17, -0.35, 0, TORSE); boite(4.4, 0.06, 2.2, robot, BLEU, 0, s > 0 ? HA : B, 0, TORSE); }
     // Volets du torse, plaque « POZZO » sur un volet, pochette sur l'autre
-    const affiche = (w, h, dessin) => { const c = document.createElement('canvas'); c.width = w; c.height = h; dessin(c.getContext('2d'), w, h); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x; };
+    const refaire = [], DECO = 'Limelight, Broadway, "Gill Sans MT", Futura, sans-serif'; // affiches à redessiner une fois la police chargée
+    const affiche = (w, h, dessin) => { const c = document.createElement('canvas'); c.width = w; c.height = h; dessin(c.getContext('2d'), w, h); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; refaire.push(() => { dessin(c.getContext('2d'), w, h); x.needsUpdate = true; }); return x; };
     const nom = affiche(1024, 300, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.strokeStyle = JAUNE; c.lineWidth = 9; c.strokeRect(10, 10, w - 20, h - 20); c.font = '900 220px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 7; c.strokeText('POZZO', w / 2, h / 2 + 12, w - 80); });
     const volets = [-1, 1].map(s => {
       const v = place(new THREE.Group(), robot, s * L, 0, 1.1);
@@ -859,14 +926,41 @@
     for (const s of [-1, 1]) lignes(maille(-1.1, B, 1.1, HA, 0, 0.37).map(l => l.map(q => v3(s * 2.205, q.y, q.x))), robot, '#1f5876');
     lignes(maille(-2.2, B, 2.2, HA, -1.115, 0.37), robot, '#1f5876');
     for (const s of [-1, 1]) angles(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 20), teteP, JAUNE, s * 2.2, 0, 0, OR).rotation.z = Math.PI / 2;
-    lignes([[v3(0, 1.5, 0), v3(0, 2.2, 0)]], teteP, GRIS);
-    const ampoule = boule(0.24, teteP, 0, 2.35, 0, ROUGE, SANG);
+    const antenne = place(new THREE.Group(), teteP, 0, 1.5, 0);
+    lignes([[v3(0, 0, 0), v3(0, 0.7, 0)]], antenne, GRIS);
+    const ampoule = boule(0.24, antenne, 0, 0.85, 0, ROUGE, SANG);
+    // Borsalino : calotte pincée et creusée, ruban, bord rabattu sur l'avant
+    const FEUTRE = '#e2a95c', chapeau = new THREE.Group(); robot.add(chapeau);
+    {
+      const calotte = (u, a) => {
+        const k = Math.min(1, u / 0.72), m = Math.max(0, (u - 0.72) / 0.28), q = (1 - 0.15 * k) * (1 - m), haut = k * k * (3 - 2 * k), av = Math.max(0, Math.cos(a));
+        const x = 1.85 * q * Math.sin(a) * (1 - 0.3 * haut * av * av), z = 1.4 * q * Math.cos(a);
+        return v3(x, (1.62 * k + 0.16 * Math.sin(m * Math.PI / 2)) * (1 + 0.07 * Math.cos(a) * (1 - m)) - 0.55 * haut * Math.exp(-((x / 0.55) ** 2)) * (0.35 + 0.65 * Math.min(1, m * 3)), z);
+      };
+      const bord = (v, a) => { const q = 1 + 0.62 * v, c = Math.cos(a), w = v * v; return v3(1.85 * q * Math.sin(a), w * (0.3 * Math.sin(a) ** 2 - (c > 0 ? 0.3 * c : 0.22 * c)), 1.4 * q * c); };
+      const nappe = (f, nu, na) => { const pos = [], idx = []; for (let i = 0; i <= nu; i++) for (let j = 0; j <= na; j++) pos.push(...f(i / nu, j / na * Math.PI * 2)); for (let i = 0; i < nu; i++) for (let j = 0; j < na; j++) { const a = i * (na + 1) + j, b = a + na + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+      const tourne = (f, u, d = 0) => suite(65, j => { const q = f(u, j / 64 * Math.PI * 2); q.y += d; return q; });
+      rond(nappe(calotte, 22, 48), chapeau, FEUTRE, 0, 0, 0, '#140d04', 0.01);
+      chapeau.add(new THREE.Mesh(nappe(bord, 8, 48), new THREE.MeshBasicMaterial({ color: '#1d1306', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 })));
+      lignes([tourne(bord, 1), tourne(bord, 1, 0.06), tourne(bord, 0.9, 0.01)], chapeau, FEUTRE);
+      lignes([tourne(bord, 0.35, 0.01), tourne(bord, 0.62, 0.01), ...suite(24, j => suite(9, i => bord(i / 8, j / 24 * Math.PI * 2)))], chapeau, '#6b4d24');
+      const gros = q => { q.x *= 1.012; q.z *= 1.012; return q; };
+      lignes([...[0.32, 0.45, 0.58].map(u => tourne(calotte, u).map(gros)), ...suite(24, j => suite(12, i => gros(calotte(0.26 + i / 11 * 0.46, j / 24 * Math.PI * 2))))], chapeau, '#6b4d24');
+      // Dessus : gouttière centrale et pincements de l'avant
+      lignes([0.72, 0.8, 0.88].map(u => tourne(calotte, u, 0.02).map(gros)), chapeau, '#8a6430');
+      lignes(suite(16, j => suite(8, i => { const q = calotte(0.72 + i / 7 * 0.27, j / 16 * Math.PI * 2); q.y += 0.02; return q; })), chapeau, '#6b4d24');
+      lignes([-1, 1].map(k => suite(15, i => { const z = mix(-0.95, 0.85, i / 14), x = k * (0.5 - 0.12 * i / 14), q = Math.hypot(x / 1.85, z / 1.4), c = calotte(0.72 + 0.28 * Math.max(0, 1 - q / 0.85), Math.atan2(x / 1.85, z / 1.4)); c.y += 0.03; return c; })), chapeau, FEUTRE);
+      // Ruban et son nœud plat, sur le côté
+      const ruban = nappe((u, a) => gros(gros(calotte(0.02 + u * 0.22, a))), 3, 48); chapeau.add(new THREE.Mesh(ruban, new THREE.MeshBasicMaterial({ color: '#7d1512', side: THREE.DoubleSide })));
+      lignes([0.02, 0.24].map(u => tourne(calotte, u).map(gros).map(gros).map(gros)), chapeau, ROUGE);
+      for (const u of [[0.02, 0.24]]) lignes([[1.15, 1.35, 1.55].flatMap((a, i) => i % 2 ? [gros(gros(gros(calotte(0.13, a))))] : [gros(gros(gros(calotte(u[0], a)))), gros(gros(gros(calotte(u[1], a))))])], chapeau, '#ffb0a8');
+    }
     // Nœud papillon
     const noeud = place(new THREE.Group(), robot, 0, 1.72, 1.2);
     for (const s of [-1, 1]) { const f = new THREE.Shape([[0, 0.12], [s * 0.95, 0.42], [s * 0.95, -0.42], [0, -0.12]].map(p => new THREE.Vector2(...p))); angles(new THREE.ExtrudeGeometry(f, { depth: 0.16, bevelEnabled: false }), noeud, ROUGE, 0, 0, 0, SANG); lignes([[v3(s * 0.2, 0.05, 0.17), v3(s * 0.7, 0.18, 0.17)], [v3(s * 0.2, -0.05, 0.17), v3(s * 0.7, -0.18, 0.17)]], noeud, ROUGE); }
     boite(0.3, 0.36, 0.26, noeud, ROUGE, 0, 0, 0.09, SANG);
     // Yeux : assurés, joyeux ou paniqués
-    const Z = 1.23, regardP = { sur: new THREE.Group(), gai: new THREE.Group(), panique: new THREE.Group() }, pupilles = [];
+    const Z = 1.23, regardP = { sur: new THREE.Group(), gai: new THREE.Group(), panique: new THREE.Group(), sadique: new THREE.Group() }, pupilles = [];
     for (const k in regardP) teteP.add(regardP[k]);
     const disque = (r, parent, c, x, y, z) => place(new THREE.Mesh(new THREE.CircleGeometry(r, 24), fond(c)), parent, x, y, z);
     for (const s of [-1, 1]) {
@@ -876,16 +970,42 @@
       lignes([[v3(x - 0.55, s > 0 ? 0.95 : 0.72, Z), v3(x + 0.55, s > 0 ? 1.12 : 0.72, Z)], [v3(x - 0.55, s > 0 ? 1.0 : 0.77, Z), v3(x + 0.55, s > 0 ? 1.17 : 0.77, Z)]], regardP.sur, JAUNE);
       lignes([0, 0.05].map(e => suite(17, i => { const a = i * Math.PI / 16; return v3(x + Math.cos(a) * (0.45 + e), 0.2 + Math.sin(a) * (0.45 + e), Z); })), regardP.gai, JAUNE);
       lignes([cercle(0.58, 28, x, 0.35, Z), cercle(0.62, 28, x, 0.35, Z), [v3(x - 0.5, 1.15 - s * 0.15, Z), v3(x + 0.5, 1.15 + s * -0.15 + s * -0.0, Z)]], regardP.panique, JAUNE);
+      // Regard sadique : paupières et sourcils plongeant vers le nez, prunelle étroite
+      const P = (dx, y) => v3(x + s * dx, y, Z), paupiere = dx => mix(0.02, 0.62, (dx + 0.62) / 1.24);
+      lignes([[P(-0.62, 0.02), P(0.62, 0.62)], [P(-0.62, 0.06), P(0.62, 0.66)], suite(17, i => { const dx = mix(-0.6, 0.6, i / 16); return P(dx, Math.min(paupiere(dx), 0.3 - 0.46 * Math.sqrt(Math.max(0, 1 - (dx / 0.62) ** 2)))); }), ...[0, 0.05, 0.1].map(e => [P(-0.72, 0.3 + e), P(0.1, 0.72 + e), P(0.72, 1.12 + e)])], regardP.sadique, JAUNE);
+      place(new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-0.2, 0.18], [-0.02, 0.27], [0.12, 0.33], [0.13, 0.12], [0.04, -0.02], [-0.1, -0.04], [-0.2, 0.05]].map(([a, b]) => new THREE.Vector2(x + s * a, b)))), fond(ROUGE)), regardP.sadique, 0, 0, Z);
       pupilles.push(disque(0.11, regardP.panique, JAUNE, x, 0.35, Z));
     }
     // Bouche : largeur, courbure du sourire, ouverture
     const levreP = (l, s, o) => [k => v3(mix(-l, l, k), -0.62 - s * (1 - (2 * k - 1) ** 2) + o * 0.1, Z), k => v3(mix(-l, l, k), -0.62 - (s + o) * (1 - (2 * k - 1) ** 2), Z)];
     const boucheP = anime(teteP, '#ffffff', (l = 1, s = 0.1, o = 0) => { const [h, b] = levreP(l, s, o); return [suite(17, i => h(i / 16)), suite(17, i => b(i / 16)), ...suite(7, i => [h((i + 1) / 8), h((i + 1) / 8).lerp(b((i + 1) / 8), 0.45)]), suite(17, i => h(i / 16).lerp(b(i / 16), 0.45))]; });
-    // Bras : croisés ; au repos avec la CB ; levé
-    const croises = place(new THREE.Group(), robot), tableP = place(new THREE.Group(), robot), leveP = place(new THREE.Group(), robot), repos = place(new THREE.Group(), robot), cotes = place(new THREE.Group(), robot);
-    tube([[-2.2, 0.9, 0], [-3.1, -0.3, 0.5], [-2.2, -1.0, 1.7], [0, -0.75, 1.95], [1.5, -0.35, 1.75]], croises); boule(0.42, croises, 1.75, -0.25, 1.75);
-    tube([[2.2, 0.9, 0], [3.1, -0.3, 0.5], [2.2, -1.05, 1.6], [0.3, -1.15, 1.75], [-1.2, -0.75, 2.35]], croises); boule(0.42, croises, -1.6, -0.55, 2.4);
-    for (const s of [-1, 1]) { tube([[s * 2.2, 0.9, 0], [s * 3, 0, 0.1], [s * 3.1, -1.1, 0.35], [s * 2.8, -2, 0.7]], repos); boule(0.42, repos, s * 2.75, -2.25, 0.75); }
+    // Bras souples de l'entrée : croisés, main au chapeau, chapeau levé, salut, puis au repos
+    const tableP = place(new THREE.Group(), robot), leveP = place(new THREE.Group(), robot), entree = place(new THREE.Group(), robot), cotes = place(new THREE.Group(), robot);
+    const POSES = {
+      croise: [[-2.2, 0.9, 0], [-3.1, -0.3, 0.5], [-2.2, -1.0, 1.7], [0, -0.75, 1.95], [1.5, -0.35, 1.75], [1.75, -0.25, 1.75]],
+      prend: [[-2.2, 0.9, 0], [-3.5, 1.0, 0.4], [-4.1, 2.4, 0.9], [-3.8, 3.9, 1.1], [-3.15, 4.75, 1.1], [-2.85, 5.05, 1.1]],
+      ote: [[-2.2, 0.9, 0], [-3.4, 1.5, 0.3], [-4.1, 3.0, 0.7], [-4.2, 4.6, 0.9], [-3.8, 5.8, 0.9], [-3.6, 6.15, 0.9]],
+      large: [[-2.2, 0.9, 0], [-3.4, 0.9, 0.3], [-4.4, 1.2, 1.0], [-5.0, 1.7, 1.7], [-5.3, 2.2, 2.1], [-5.4, 2.5, 2.2]],
+      salue: [[-2.2, 0.9, 0], [-3.4, 0.3, 0.4], [-3.8, -0.8, 1.1], [-3.4, -1.3, 1.9], [-2.75, -1.15, 2.3], [-2.4, -1.0, 2.35]],
+      repos: [[-2.2, 0.9, 0], [-3.3, 0.5, 0.1], [-4.05, -0.4, 0.3], [-4.3, -1.3, 0.5], [-4.25, -1.9, 0.7], [-4.2, -2.2, 0.7]],
+      montreD: [[2.2, 0.9, 0], [3.3, 0.2, 0.4], [3.9, 0.4, 1.3], [3.85, 1.0, 2.0], [3.65, 1.5, 2.3], [3.55, 1.75, 2.35]],
+      hautD: [[2.2, 0.9, 0], [3.3, 1.0, 0.3], [4.0, 1.9, 0.7], [4.0, 3.0, 1.0], [3.8, 3.8, 1.1], [3.7, 4.1, 1.1]],
+      croiseD: [[2.2, 0.9, 0], [3.1, -0.3, 0.5], [2.2, -1.05, 1.6], [0.3, -1.15, 1.75], [-1.2, -0.75, 2.35], [-1.6, -0.55, 2.4]],
+      reposD: [[2.2, 0.9, 0], [2.85, 0.25, 0.05], [3.12, -0.6, 0.2], [3.1, -1.4, 0.45], [2.85, -2, 0.7], [2.75, -2.25, 0.75]]
+    };
+    const brasVif = () => {
+      const main = boule(0.42, entree, 0, 0, 0); let m = null, cle = '';
+      return (a, b, k) => {
+        const n = a + b + k.toFixed(3); if (n === cle) return main.position; cle = n;
+        const l = POSES[a].map((q, i) => q.map((v, c) => mix(v, POSES[b][i][c], k)));
+        if (m) { entree.remove(m); m.traverse(o => o.geometry?.dispose()); }
+        m = tube(l.slice(0, 5), entree); main.position.set(...l[5]); return main.position;
+      };
+    };
+    const brasG = brasVif(), brasD = brasVif();
+    // Chapeau : position et orientation dans le repère du robot, pour chaque geste
+    const penche3 = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+    const PRISES = { ote: [v3(-1.35, 6.9, 0.2), penche3(-0.15, 0, 0.35)], large: [v3(-4.2, 4.3, 2.2), penche3(0.5, 0, 0.75)], salue: [v3(-0.15, -0.55, 1.75), penche3(1.45, 0, 0.12)], repos: [v3(-2.62, -2.3, 0.75), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v3(0, 0, 1), v3(-1, 0, 0), v3(0, -1, 0)))] };
     tube([[-2.2, 0.9, 0], [-3.1, -0.2, 0.4], [-2.6, -0.8, 1.7], [-1.5, -0.4, 2.3]], tableP); boule(0.42, tableP, -1.3, -0.3, 2.4);
     const evP = eventail(tableP, -1.4, -0.05, 2.2); evP.scale.setScalar(6); evP.rotation.set(-0.1, 0, 0.3);
     const brasCB = place(new THREE.Group(), robot, 2.2, 0.9, 0); tube([[0, 0, 0], [0.8, -0.9, 0.7], [0.4, -1.6, 1.9], [-0.3, -1.75, 3.2]], brasCB); boule(0.42, brasCB, -0.35, -1.75, 3.5);
@@ -921,93 +1041,148 @@
     // ---------- Terminal de paiement ----------
     const tpe = place(new THREE.Group(), scene, 0, -20, 0);
     bloc(2.2, 4, 0.7, tpe, '#ddd', 0, 0, 0); lignes(suite(12, i => carre(-0.75 + (i % 3) * 0.55, -1.6 + Math.floor(i / 3) * 0.42, -0.35 + (i % 3) * 0.55, -1.3 + Math.floor(i / 3) * 0.42, 0.36)), tpe, '#888');
-    const ecranTPE = (a, b) => affiche(900, 640, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '700 96px Consolas, monospace'; c.fillText(a, w / 2, 170, w - 80); c.font = '700 150px Consolas, monospace'; c.fillText(b, w / 2, 360, w - 80); c.font = '500 70px Consolas, monospace'; c.fillText('PAIEMENT ACCEPTÉ', w / 2, 540, w - 80); });
-    const ecrans = [ecranTPE('RAVALEMENT', '12 000 €'), ecranTPE('ASCENSEUR', '30 000 €')];
+    const ecranTPE = (a, b) => affiche(900, 640, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#fff'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeRect(24, 24, w - 48, h - 48); c.font = `400 92px ${DECO}`; c.fillText(a, w / 2, 170, w - 110); c.font = `400 178px ${DECO}`; c.fillText(b, w / 2, 375, w - 100); c.fillRect(180, 430, w - 360, 4); c.font = `400 64px ${DECO}`; c.fillText('Paiement accepté', w / 2, 545, w - 110); });
+    const ecrans = [ecranTPE('RAVALEMENT', '120 000 €'), ecranTPE('ASCENSEUR', '380 000 €')];
     const ecranM = place(new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.35), new THREE.MeshBasicMaterial({ map: ecrans[0] })), tpe, 0, 1.05, 0.37);
     const cbTPE = place(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), new THREE.MeshBasicMaterial({ map: visuelCB })), tpe, 0, -2.4, 0.0); cbTPE.rotation.z = Math.PI / 2;
 
+    // ---------- Le col du chemisier : la joueuse au tailleur défait le bouton du haut ----------
+    finesse = 0.6;
+    const col3 = place(new THREE.Group(), scene, 0, -140, 0), courbe2 = (pts, n = 30) => new THREE.CatmullRomCurve3(pts.map(([x, y]) => v3(x, y, 0))).getPoints(n), droit = pts => pts.map(([x, y]) => v3(x, y, 0));
+    for (const e of [-1, 1]) {
+      lignes([courbe2([[e * 0.52, 1.75], [e * 0.43, 1.38], [e * 0.2, 1.11], [0.02 * e, 1.05]]), courbe2([[e * 0.25, 1.15], [e * 0.225, 0.9], [e * 0.25, 0.68], [e * 0.33, 0.55]])], col3, '#fff');
+      // Pointes du carré
+      lignes(suite(11, i => courbe2([[e * (0.5 + i * 0.026), 1.8], [e * (0.53 + i * 0.03), 1.45], [e * (0.5 + i * 0.024), 1.2 - i * 0.012], [e * (0.4 + i * 0.022), 1.08 - i * 0.018]])), col3, '#cfcfcf');
+      // Veste : épaule, revers cranté
+      lignes([courbe2([[e * 0.5, 0.52], [e * 0.8, 0.4], [e * 1.1, 0.2], [e * 1.25, -0.25], [e * 1.27, -1.6]]), droit([[e * 0.5, 0.52], [e * 0.66, 0.12], [e * 0.86, 0.0], [e * 0.76, -0.16], [e * 0.88, -0.26], [e * 0.36, -1.6]]), courbe2([[e * 0.46, 0.0], [e * 0.41, -0.4], [e * 0.24, -1.6]])], col3, '#fff');
+      lignes([courbe2([[e * 0.17, 0.72], [e * 0.1, 0.55], [e * 0.04, 0.44]], 10)], col3, '#777');
+    }
+    const boutonnage = anime(col3, '#fff', (k = 0) => [
+      ...[-1, 1].flatMap(e => { const o = e * 0.1 * k; return [droit([[e * 0.3, 0.6], [e * 0.015 + o, 0.33], [e * 0.25 + o * 1.3, 0.0], [e * 0.48, 0.32], [e * 0.3, 0.6]]), courbe2([[e * 0.07 + o * 0.9, 0.27], [e * 0.07 + o * 0.6, 0.14], [e * 0.07, -0.08], [e * 0.07, -0.6], [e * 0.07, -1.6]], 40)]; }),
+      ...[-0.24, -0.66, -1.08].flatMap(y => [cercle(0.042, 24, 0, y, 0), cercle(0.03, 24, 0, y, 0)]),
+      ...[0.042, 0.03].map(q => cercle(q, 24, 0.105 * k, 0.17, 0.01)), droit([[-0.02 - 0.1 * k, 0.17], [-0.075 - 0.1 * k, 0.17]])
+    ]);
+    // Bouche rouge
+    { const bouche = new THREE.Shape([...courbe2([[-0.17, 1.36], [-0.05, 1.415], [0, 1.4], [0.05, 1.415], [0.17, 1.36]]), ...courbe2([[0.17, 1.36], [0.08, 1.295], [0, 1.28], [-0.08, 1.295], [-0.17, 1.36]])].map(q => new THREE.Vector2(q.x, q.y))); place(new THREE.Mesh(new THREE.ShapeGeometry(bouche), new THREE.MeshBasicMaterial({ color: SEMELLE })), col3); lignes([courbe2([[-0.17, 1.36], [-0.06, 1.35], [0, 1.343], [0.06, 1.35], [0.17, 1.36]])], col3, '#2a0408').position.z = 0.004; }
+    const doigts = main(col3, v3(0.5, -0.45, 0.1), v3(-0.62, 0.78, 0), '#fff', 5.2), manche = forme([[0, 0.0, 0, 0.022, 0.018], [0, -0.05, -0.002, 0.026, 0.022], [0, -0.055, -0.002, 0.04, 0.034], [0, -0.2, -0.004, 0.05, 0.042], [0, -0.42, -0.01, 0.06, 0.05]], doigts, '#fff', { n: 16 });
+    for (let i = 0; i < 4; i++) { const o = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10).scale(0.0042, 0.0085, 0.002), new THREE.MeshBasicMaterial({ color: SEMELLE })); place(o, doigts, -0.022 + i * 0.015, 0.114 - Math.abs(i - 1.5) * 0.006, 0.0275); }
+    finesse = 1;
+    manche.traits([suite(25, k => [0.42, k / 24 * Math.PI * 2])], '#aaa');
     // ---------- Chez les Picon ----------
+    // Seul décor en couleur : teintes pleines, modelé doux, contours foncés
+    const peinture = c => new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, uniforms: { teinte: { value: new THREE.Color(c) } },
+      vertexShader: `varying vec3 n, v; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform vec3 teinte; varying vec3 n, v; void main() { vec3 N = normalize(n); if (dot(N, v) < 0.) N = -N;
+        gl_FragColor = vec4(teinte * (.42 + .68 * pow(.5 + .5 * dot(N, normalize(vec3(-.55, .6, .6))), 1.4)), 1.);
+        #include <colorspace_fragment>
+      }`
+    });
+    // Colorie un objet déjà modelé : faces, contour et lignes
+    const colorie = (o, dedans, bord = '#24140f', traits = bord) => { const m = dedans.isMaterial ? dedans : peinture(dedans); o.traverse(q => { if (q.isLineSegments) q.material = trait(traits); else if (q.isMesh) q.material = q.material.uniforms?.recul ? contour(bord, q.material.uniforms.recul.value) : m; }); return o; };
+    const ROUGEUR = new THREE.Color('#e2321f'), peauM = peinture('#eab48c'), peauF = peinture('#f0c4a4');
     const picon = place(new THREE.Group(), scene, 40, 0, 0);
     const vieux = {}, vieille = {};
     {
-      lignes([[v3(-4, 0, -1.6), v3(4, 0, -1.6)], [v3(-4, 0.2, -1.6), v3(4, 0.2, -1.6)], ...suite(27, i => [v3(-4 + i * 0.3, 0.2, -1.6), v3(-4 + i * 0.3, 3.4, -1.6)])], picon, '#262626');
-      const cadre = place(new THREE.Group(), picon, 1.05, 1.9, -1.55); boite(0.75, 0.95, 0.04, cadre, '#888'); lignes([carre(-0.3, -0.4, 0.3, 0.4, 0.03), cercle(0.13, 20, 0, 0.1, 0.03), suite(9, i => v3(-0.22 + i * 0.055, -0.35 + 0.22 * Math.sin(i * Math.PI / 8), 0.03))], cadre, '#777');
+      // Papier peint vert, soubassement et parquet
+      const plan = (l, h, c, x, y, z, couche = false) => { const m = place(new THREE.Mesh(new THREE.PlaneGeometry(l, h), new THREE.MeshBasicMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 4 })), picon, x, y, z); if (couche) m.rotation.x = -Math.PI / 2; };
+      plan(12, 5, '#28594f', 0, 2.5, -1.62); plan(12, 5.6, '#7a4a2a', 0, 0, 1.18, true); plan(12, 0.2, '#4d2c18', 0, 0.1, -1.61);
+      for (let i = 0; i < 20; i++) plan(0.15, 4.8, '#326b5f', -5.7 + i * 0.6 + 0.075, 2.6, -1.615);
+      lignes(suite(17, i => [v3(-4 + i * 0.5, 0.002, -1.6), v3(-4 + i * 0.5, 0.002, 3)]), picon, '#55301a');
+      lignes([[v3(-4, 0, -1.6), v3(4, 0, -1.6)], [v3(-4, 0.2, -1.6), v3(4, 0.2, -1.6)], ...suite(27, i => [v3(-4 + i * 0.3, 0.2, -1.6), v3(-4 + i * 0.3, 3.4, -1.6)])], picon, '#1d443c');
+      const cadre = place(new THREE.Group(), picon, 1.05, 1.9, -1.55); colorie(boite(0.75, 0.95, 0.04, cadre), '#d9a83a', '#6b4a10'); plan(0.6, 0.8, '#efe2c0', 1.05, 1.9, -1.522); lignes([carre(-0.3, -0.4, 0.3, 0.4, 0.03), cercle(0.13, 20, 0, 0.1, 0.03), suite(9, i => v3(-0.22 + i * 0.055, -0.35 + 0.22 * Math.sin(i * Math.PI / 8), 0.03))], cadre, '#5a4326');
       // Lampadaire à franges
-      const la = place(new THREE.Group(), picon, -1.15, 0, -0.7); lignes([[v3(0, 0, 0), v3(0, 1.6, 0)]], la, '#aaa'); angles(new THREE.CylinderGeometry(0.16, 0.34, 0.36, 14, 1), la, '#bbb', 0, 1.72, 0, '#000', 10); lignes(suite(24, i => [v3(Math.cos(i * 0.262) * 0.34, 1.54, Math.sin(i * 0.262) * 0.34), v3(Math.cos(i * 0.262) * 0.34, 1.46, Math.sin(i * 0.262) * 0.34)]), la, '#777');
+      const la = place(new THREE.Group(), picon, -1.15, 0, -0.7); lignes([[v3(0, 0, 0), v3(0, 1.6, 0)]], la, '#e0b04a'); { const abat = angles(new THREE.CylinderGeometry(0.16, 0.34, 0.36, 14, 1), la, '#c98a2e', 0, 1.72, 0, '#ffd978', 10); abat.renderOrder = 0; } lignes(suite(24, i => [v3(Math.cos(i * 0.262) * 0.34, 1.54, Math.sin(i * 0.262) * 0.34), v3(Math.cos(i * 0.262) * 0.34, 1.46, Math.sin(i * 0.262) * 0.34)]), la, '#e8a93c');
       // Fauteuil à oreilles
-      const f = place(new THREE.Group(), picon, 0, 0, -0.1); boite(0.9, 1.35, 0.16, f, '#aaa', 0, 0.72, -0.35); boite(0.75, 0.3, 0.75, f, '#999', 0, 0.3, 0.1); for (const s of [-1, 1]) { boite(0.17, 0.68, 0.8, f, '#bbb', s * 0.47, 0.34, 0.1); boite(0.12, 0.6, 0.3, f, '#999', s * 0.47, 1.05, -0.22); }
-      lignes(suite(12, i => cercle(0.025, 8, -0.3 + (i % 4) * 0.2, 0.75 + Math.floor(i / 4) * 0.2, -0.265)), f, '#555');
+      const f = place(new THREE.Group(), picon, 0, 0, -0.1), CUIRF = '#a02c3f'; boite(0.9, 1.35, 0.16, f, '#aaa', 0, 0.72, -0.35); boite(0.75, 0.3, 0.75, f, '#999', 0, 0.3, 0.1); for (const s of [-1, 1]) { boite(0.17, 0.68, 0.8, f, '#bbb', s * 0.47, 0.34, 0.1); boite(0.12, 0.6, 0.3, f, '#999', s * 0.47, 1.05, -0.22); }
+      colorie(f, CUIRF, '#4a0f1a');
+      lignes(suite(12, i => cercle(0.025, 8, -0.3 + (i % 4) * 0.2, 0.75 + Math.floor(i / 4) * 0.2, -0.265)), f, '#5c1622');
       // Monsieur Picon, gilet et charentaises
       const g = place(new THREE.Group(), picon, 0, 0.02, 0);
-      for (const s of [-1, 1]) { forme([[s * 0.13, 0.06, 0.56, 0.06], [s * 0.13, 0.3, 0.55, 0.07], [s * 0.13, 0.52, 0.5, 0.085], [s * 0.11, 0.56, 0.2, 0.1], [s * 0.09, 0.56, 0, 0.11]], g).traits([suite(20, k => [k / 19 * 0.5, 0])], '#666'); forme([[s * 0.13, 0.05, 0.5, 0.055, 0.05], [s * 0.14, 0.045, 0.62, 0.06, 0.045], [s * 0.15, 0.04, 0.73, 0.035, 0.03]], g, '#fff', { n: 12 }); }
+      for (const s of [-1, 1]) { colorie(forme([[s * 0.13, 0.06, 0.56, 0.06], [s * 0.13, 0.3, 0.55, 0.07], [s * 0.13, 0.52, 0.5, 0.085], [s * 0.11, 0.56, 0.2, 0.1], [s * 0.09, 0.56, 0, 0.11]], g).traits([suite(20, k => [k / 19 * 0.5, 0])], '#666'), '#5a6c94', '#1c2540'); colorie(forme([[s * 0.13, 0.05, 0.5, 0.055, 0.05], [s * 0.14, 0.045, 0.62, 0.06, 0.045], [s * 0.15, 0.04, 0.73, 0.035, 0.03]], g, '#fff', { n: 12 }), '#c4552e', '#4a1a0c'); }
       const bu = forme([[0, 0.5, -0.02, 0.2, 0.18], [0, 0.7, 0.03, 0.225, 0.2], [0, 0.95, -0.02, 0.2, 0.15], [0, 1.1, -0.06, 0.18, 0.1], [0, 1.19, -0.05, 0.08, 0.07], [0, 1.3, -0.01, 0.062, 0.062]], g);
       bu.traits([suite(14, k => [k / 13 * 0.72, 0.06 + 0.3 * Math.max(0, k / 13 - 0.55)]), suite(14, k => [k / 13 * 0.72, -0.06 - 0.3 * Math.max(0, k / 13 - 0.55)])], '#fff').traits(suite(9, i => suite(8, k => [0.05 + i * 0.065, 0.35 + k * 0.12])).concat(suite(9, i => suite(8, k => [0.05 + i * 0.065, -0.35 - k * 0.12]))), '#4a4a4a');
-      for (const s of [-1, 1]) { const c = v3(s * 0.32, 0.8, 0.12), p = v3(s * 0.2, 0.92, 0.42); forme([[s * 0.12, 1.12, -0.06, 0.04], [s * 0.19, 1.05, -0.05, 0.068], [s * 0.27, 0.93, 0.02, 0.058], [...c, 0.052], [...c.clone().lerp(p, 0.5), 0.045], [...p, 0.032]], g).traits([suite(17, k => [0.95, k / 16 * Math.PI * 2])], '#aaa'); main(g, p, v3(-s * 0.3, 1, 0.1), '#fff', 1.1); }
+      colorie(bu, '#4f9a5a', '#163a1e');
+      for (const s of [-1, 1]) { const c = v3(s * 0.32, 0.8, 0.12), p = v3(s * 0.2, 0.92, 0.42); colorie(forme([[s * 0.12, 1.12, -0.06, 0.04], [s * 0.19, 1.05, -0.05, 0.068], [s * 0.27, 0.93, 0.02, 0.058], [...c, 0.052], [...c.clone().lerp(p, 0.5), 0.045], [...p, 0.032]], g).traits([suite(17, k => [0.95, k / 16 * Math.PI * 2])], '#aaa'), '#d3e2f2', '#33465e'); colorie(main(g, p, v3(-s * 0.3, 1, 0.1), '#fff', 1.1), peauM, '#6b3a22'); }
       vieux.papier = place(new THREE.Group(), g, 0, 0.98, 0.48); vieux.papier.rotation.x = -0.35;
-      vieux.papier.add(new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.4), fond('#000'))); lignes([carre(-0.16, -0.2, 0.16, 0.2), ...suite(9, i => [v3(-0.13, 0.12 - i * 0.034, 0), v3(0.13 - (i % 3) * 0.04, 0.12 - i * 0.034, 0)])], vieux.papier, '#ccc');
+      vieux.papier.add(new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.4), fond('#fbf3dc'))); lignes([carre(-0.16, -0.2, 0.16, 0.2), ...suite(9, i => [v3(-0.13, 0.12 - i * 0.034, 0), v3(0.13 - (i % 3) * 0.04, 0.12 - i * 0.034, 0)])], vieux.papier, '#33405e');
       vieux.cou = place(new THREE.Group(), g, 0, 1.34, 0.02); vieux.cou.scale.setScalar(1.15);
-      const t = vieux.tete = creeTete(vieux.cou, { a: 0.1, b: 0.13, c: 0.108, menton: 0.12, vieux: true, homme: true });
-      const lunettes = (t, r) => lignes([...[-1, 1].flatMap(s => [cercle(r, 20, s * t.a * 0.42, -0.02 * t.b, t.c * 1.13), [v3(s * (t.a * 0.42 + r), 0, t.c * 1.13), v3(s * t.a * 1.02, 0.08 * t.b, 0)]]), [v3(-t.a * 0.42 + r, 0, t.c * 1.13), v3(t.a * 0.42 - r, 0, t.c * 1.13)]], t.g, '#fff');
+      const t = vieux.tete = creeTete(vieux.cou, { a: 0.1, b: 0.13, c: 0.108, menton: 0.12, vieux: true, homme: true, couleur: true });
+      const lunettes = (t, r) => lignes([...[-1, 1].flatMap(s => [cercle(r, 20, s * t.a * 0.42, -0.02 * t.b, t.c * 1.13), [v3(s * (t.a * 0.42 + r), 0, t.c * 1.13), v3(s * t.a * 1.02, 0.08 * t.b, 0)]]), [v3(-t.a * 0.42 + r, 0, t.c * 1.13), v3(t.a * 0.42 - r, 0, t.c * 1.13)]], t.g, '#8a5a12');
+      // Visage en couleur : peau, traits bruns, iris, sourcils
+      const visageC = (t, peau, iris, poil) => {
+        t.g.traverse(o => { if (o.isLineSegments) o.material = trait('#5a2c1a'); else if (o.isMesh) { const u = o.material.uniforms; if (u?.recul) o.material = contour('#5a2c1a', u.recul.value); else if (o.geometry.type === 'SphereGeometry') o.material = peau; } });
+        t.iris.traverse(o => { if (o.isMesh && o.material.color?.getHexString() === 'dddddd') o.material = new THREE.MeshBasicMaterial({ color: iris, side: THREE.DoubleSide }); });
+        t.sourcils.forEach(o => o.traverse(q => { if (q.isLineSegments) q.material = trait(poil); }));
+      };
+      visageC(t, peauM, '#3f86c4', '#fff6e8');
       lunettes(t, 0.029);
-      lignes([-1, 1].flatMap(s => suite(9, i => t.courbe([[s * 0.03, -0.42 - i * 0.012], [s * 0.22, -0.46 - i * 0.012], [s * 0.42, -0.6 + i * 0.012]], 8, 1.06))), t.g, '#ddd'); // moustache
-      for (const s of [-1, 1]) { rond(new THREE.SphereGeometry(1, 14, 10).scale(0.016, 0.03, 0.02), t.g, '#fff', s * 0.103, -0.005, 0); lignes(suite(9, i => suite(6, k => v3(s * (0.098 + k * 0.007), 0.045 - i * 0.004 + 0.007 * Math.sin(k + i), -0.02 - i * 0.008))), t.g, '#aaa'); }
-      vieux.cheveux = lignes(suite(3, i => suite(8, k => v3(-0.01 + i * 0.012 + 0.012 * Math.sin(k * 0.8), 0.128 + k * 0.007, -0.01))), t.g, '#ddd');
+      lignes([-1, 1].flatMap(s => suite(9, i => t.courbe([[s * 0.03, -0.42 - i * 0.012], [s * 0.22, -0.46 - i * 0.012], [s * 0.42, -0.6 + i * 0.012]], 8, 1.06))), t.g, '#fff6e8'); // moustache
+      for (const s of [-1, 1]) { colorie(rond(new THREE.SphereGeometry(1, 14, 10).scale(0.016, 0.03, 0.02), t.g, '#fff', s * 0.103, -0.005, 0), peauM, '#5a2c1a'); lignes(suite(9, i => suite(6, k => v3(s * (0.098 + k * 0.007), 0.045 - i * 0.004 + 0.007 * Math.sin(k + i), -0.02 - i * 0.008))), t.g, '#f1e8da'); }
+      vieux.cheveux = lignes(suite(3, i => suite(8, k => v3(-0.01 + i * 0.012 + 0.012 * Math.sin(k * 0.8), 0.128 + k * 0.007, -0.01))), t.g, '#fff6e8');
       // Madame Picon, debout derrière, chignon et châle
       const d = place(new THREE.Group(), picon, 0.5, 0, -0.75);
-      forme([[0, 0.1, 0, 0.26, 0.2], [0, 0.6, 0, 0.24, 0.19], [0, 0.95, 0.02, 0.19, 0.16], [0, 1.2, 0, 0.2, 0.15], [0, 1.4, -0.02, 0.15, 0.09], [0, 1.47, -0.01, 0.055, 0.055], [0, 1.58, 0.01, 0.05, 0.05]], d).traits([[[0.8, -1.2], [0.7, -0.6], [0.58, 0]], [[0.8, 1.2], [0.7, 0.6], [0.58, 0]], [[0.7, -1.4], [0.6, -0.7], [0.48, 0]], [[0.7, 1.4], [0.6, 0.7], [0.48, 0]]], '#bbb');
-      for (const s of [-1, 1]) { forme([[s * 0.11, 1.38, -0.02, 0.03], [s * 0.17, 1.32, -0.02, 0.055], [s * 0.3, 1.1, 0.04, 0.05], [s * 0.2, 0.98, 0.17, 0.035]], d); }
+      colorie(forme([[0, 0.1, 0, 0.26, 0.2], [0, 0.6, 0, 0.24, 0.19], [0, 0.95, 0.02, 0.19, 0.16], [0, 1.2, 0, 0.2, 0.15], [0, 1.4, -0.02, 0.15, 0.09], [0, 1.47, -0.01, 0.055, 0.055], [0, 1.58, 0.01, 0.05, 0.05]], d).traits([[[0.8, -1.2], [0.7, -0.6], [0.58, 0]], [[0.8, 1.2], [0.7, 0.6], [0.58, 0]], [[0.7, -1.4], [0.6, -0.7], [0.48, 0]], [[0.7, 1.4], [0.6, 0.7], [0.48, 0]]], '#bbb'), '#8d5bb5', '#331748', '#e8c8ff');
+      for (const s of [-1, 1]) { colorie(forme([[s * 0.11, 1.38, -0.02, 0.03], [s * 0.17, 1.32, -0.02, 0.055], [s * 0.3, 1.1, 0.04, 0.05], [s * 0.2, 0.98, 0.17, 0.035]], d), '#8d5bb5', '#331748'); }
       vieille.cou = place(new THREE.Group(), d, 0, 1.61, 0.03); vieille.cou.scale.setScalar(1.12);
-      const u = vieille.tete = creeTete(vieille.cou, { a: 0.088, b: 0.12, c: 0.1, menton: 0.28, vieux: true }); lunettes(u, 0.025);
-      rond(new THREE.SphereGeometry(1, 26, 18).scale(0.1, 0.115, 0.1), u.g, '#fff', 0, 0.032, -0.03); rond(new THREE.SphereGeometry(0.052, 18, 14), u.g, '#fff', 0, 0.165, -0.03);
-      lignes([u.courbe([[-0.8, 0.1], [-0.5, 0.62], [0, 0.78], [0.5, 0.62], [0.8, 0.1]], 20, 1.03), ...suite(9, i => suite(10, k => { const a = -1.2 + i * 0.3, h = 0.25 + k / 9 * 1.2; return v3(Math.sin(a) * Math.cos(h) * 0.103, 0.032 + Math.sin(h) * 0.118, -0.03 + Math.cos(a) * Math.cos(h) * 0.103); }))], u.g, '#888');
+      const u = vieille.tete = creeTete(vieille.cou, { a: 0.088, b: 0.12, c: 0.1, menton: 0.28, vieux: true, couleur: true }); visageC(u, peauF, '#4d9a63', '#b9b4c6'); lunettes(u, 0.025);
+      colorie(rond(new THREE.SphereGeometry(1, 26, 18).scale(0.1, 0.115, 0.1), u.g, '#fff', 0, 0.032, -0.03), '#c9c5d6', '#4b4658'); colorie(rond(new THREE.SphereGeometry(0.052, 18, 14), u.g, '#fff', 0, 0.165, -0.03), '#c9c5d6', '#4b4658');
+      lignes([u.courbe([[-0.8, 0.1], [-0.5, 0.62], [0, 0.78], [0.5, 0.62], [0.8, 0.1]], 20, 1.03), ...suite(9, i => suite(10, k => { const a = -1.2 + i * 0.3, h = 0.25 + k / 9 * 1.2; return v3(Math.sin(a) * Math.cos(h) * 0.103, 0.032 + Math.sin(h) * 0.118, -0.03 + Math.cos(a) * Math.cos(h) * 0.103); }))], u.g, '#6d687c');
     }
     // Relevé de charges, plein cadre
     const releve = place(new THREE.Mesh(new THREE.PlaneGeometry(4, 5), new THREE.MeshBasicMaterial({ map: affiche(1200, 1500, (c, w, h) => {
-      c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 6; c.strokeRect(20, 20, w - 40, h - 40);
-      c.font = '700 84px "Gill Sans MT", "Century Gothic", sans-serif'; c.fillText('AGENCE POZZO', 90, 160); c.font = '400 50px "Gill Sans MT", "Century Gothic", sans-serif'; c.fillText('Relevé de charges : M. Picon, Paris', 90, 235, 1000);
-      c.fillRect(90, 280, w - 180, 4);
-      [['Ravalement', '12 000 €'], ['Ascenseur', '30 000 €'], ['Gardien', '240 €'], ['Charges exceptionnelles :', ''], ['champagne', '9 800 €']].forEach(([a, b], i) => { const y = 390 + i * 130, f = i > 2; c.font = `${f ? 700 : 400} 66px "Gill Sans MT", "Century Gothic", sans-serif`; c.textAlign = 'left'; c.fillText(a, i === 4 ? 150 : 90, y); c.textAlign = 'right'; c.fillText(b, w - 90, y); });
-      c.fillRect(90, 1010, w - 180, 4); c.textAlign = 'left'; c.font = '700 92px "Gill Sans MT", "Century Gothic", sans-serif'; c.fillText('À PAYER', 90, 1150); c.textAlign = 'right'; c.fillText('52 040 €', w - 90, 1150);
-      c.textAlign = 'center'; c.font = 'italic 400 48px "Gill Sans MT", "Century Gothic", sans-serif'; c.fillText('Merci de votre confiance.', w / 2, 1340);
+      const texte = (m, x, y, t, a = 'left', l) => { c.font = `400 ${t}px ${DECO}`; c.textAlign = a; c.fillText(m, x, y, l); return c.measureText(m).width; };
+      c.fillStyle = '#fbf3dc'; c.fillRect(0, 0, w, h); c.strokeStyle = c.fillStyle = '#1d2f57'; c.lineWidth = 7; c.strokeRect(20, 20, w - 40, h - 40); c.lineWidth = 2; c.strokeRect(38, 38, w - 76, h - 76);
+      // Éventails Art déco aux quatre coins
+      for (const [x, y, a] of [[38, 38, 0], [w - 38, 38, 1], [w - 38, h - 38, 2], [38, h - 38, 3]]) { c.save(); c.translate(x, y); c.rotate(a * Math.PI / 2); c.beginPath(); for (const q of [44, 78]) { c.moveTo(q, 0); c.arc(0, 0, q, 0, Math.PI / 2); } for (let k = 1; k < 6; k++) { const b = k * Math.PI / 12; c.moveTo(Math.cos(b) * 44, Math.sin(b) * 44); c.lineTo(Math.cos(b) * 78, Math.sin(b) * 78); } c.stroke(); c.restore(); }
+      texte('Agence Pozzo', w / 2, 170, 118, 'center'); texte('Relevé de charges : M. Picon, Paris', w / 2, 246, 46, 'center', 940);
+      c.fillRect(100, 290, w - 200, 5); c.fillRect(100, 301, w - 200, 2);
+      // Lignes à points de conduite, montants alignés à droite
+      [['Ravalement', '120 000 €'], ['Ascenseur', '380 000 €'], ['Gardien', '2 400 €'], ['Charges exceptionnelles', ''], ['Champagne', '98 000 €'], ['Extras très spéciaux', '7 500 €']].forEach(([a, b], i) => {
+        const y = 395 + i * 110, x = i > 3 ? 150 : 100, g = texte(a, x, y, i === 3 ? 54 : i === 5 ? 56 : 62); if (!b) return;
+        const d = texte(b, w - 100, y, 78, 'right'); for (let q = x + g + 24; q < w - 100 - d - 16; q += 20) c.fillRect(q, y - 5, 5, 5);
+      });
+      c.fillRect(100, 992, w - 200, 2); c.fillRect(100, 1000, w - 200, 5); texte('À payer', 100, 1150, 80); c.fillStyle = '#c8102e'; texte('607 900 €', w - 100, 1155, 112, 'right'); c.fillStyle = '#1d2f57';
+      texte('Merci de votre confiance.', w / 2, 1370, 54, 'center');
     }) })), scene, 0, -40, 0);
-    const cercleRouge = anime(releve, '#fff', (k = 1) => [0, 0.05].map(e => suite(49, i => { const a = -2.6 + i / 48 * Math.PI * 2.1 * k; return v3(Math.cos(a) * (1.86 + e), -0.17 + Math.sin(a) * (0.5 + e) + 0.02 * a, 0.02); })));
+    place(new THREE.Mesh(new THREE.PlaneGeometry(30, 18), new THREE.MeshBasicMaterial({ color: '#4a2c1a' })), scene, 0, -40, -0.6); // la table, sous la facture
+    const cercleRouge = anime(releve, '#e0102f', (k = 1) => [0, 0.012, 0.024, 0.036, 0.05].map(e => suite(49, i => { const a = -2.6 + i / 48 * Math.PI * 2.1 * k; return v3(Math.cos(a) * (1.86 + e), -0.255 + Math.sin(a) * (0.49 + e) + 0.012 * a, 0.02); })));
 
     // ---------- Répliques ----------
     const REPLIQUES = [
-      [T.toc, T.toc + 1.1, 'Toc, toc, toc...', null, 'bruit'],
-      [T.sourit[0] + 0.4, T.torse - 0.1, 'Ce soir les filles, je sors ma grosse mécanique !', 'pozzo'],
+      [T.surprise + 0.25, T.sourit[0] - 0.1, "Ce n'est pas Monsieur Pozzo !", 'filles'],
+      [T.ote[0] + 0.2, T.sadique - 0.1, "Non, c'est Pozzo le robot, pour vous servir Mesdames !", 'pozzo'], [T.sadique + 0.35, T.pose1[0] - 0.1, 'Pour vous servir, dans tous les sens du terme !', 'pozzo'], [T.carte[0] + 0.1, T.interet - 0.1, "J'ai la CB du patron ce soir.", 'pozzo'],
+      [T.interet + 0.2, T.champagne - 0.1, 'Ah ah, intéressant !', 'fumeuse'], [T.champagne + 0.2, T.vante - 0.1, 'Champagne !', 'pozzo'],
+      [T.vante + 0.15, T.torse - 0.1, 'Ce soir Mesdames, je sors ma grosse mécanique !', 'pozzo'],
       [T.bof + 0.5, T.cb - 0.05, "C'est tout ?", 'fumeuse'],
       [T.pose[1] + 0.1, T.pose[1] + 1.3, "C'est pour moi !", 'pozzo'], [T.pose[1] + 1.6, T.donne - 0.1, 'Enfin... pour les copropriétaires.', 'pozzo'],
-      [T.sueur + 0.4, T.dessous - 0.1, 'Je... je suis !', 'pozzo'], [T.dessous + 1.3, T.redresse - 0.3, 'Mon jeton ! Quelle chance !', 'pozzo'], [T.redresse + 0.8, T.as - 0.1, 'Mes vérins fatiguent...', 'pozzo'], [T.as + 1.5, T.tpe2 - 0.1, "Carré d'as.", null, 'bruit'],
+      [T.sueur + 0.4, T.dessous - 0.1, 'Je... je suis !', 'pozzo'], [T.dessous + 1.3, T.redresse - 0.3, 'Mon jeton ! Quelle chance !', 'pozzo'], [T.redresse + 0.8, T.as - 0.1, 'Mes vérins fatiguent...', 'pozzo'], [T.as + 1.5, T.jeu2 - 0.1, "Carré d'as.", null, 'bruit'],
       [T.chauffe + 0.15, T.craque - 0.05, 'Encore une, Monsieur Pozzo ?', 'debout'], [T.craque + 0.15, T.picon - 0.05, 'Mettez ça sur le ravalement !', 'pozzo'],
       [T.picon + 0.4, T.releve - 0.1, 'Tiens, les charges sont arrivées...', 'vieux'],
-      [T.cri + 0.4, T.cri + 1.5, 'POZZO...', 'vieux', 'cri'], [T.cri + 1.7, T.doigt - 0.1, 'GROS SALAUD !', 'vieux', 'cri']
+      [T.cri + 0.4, T.cri + 1.5, 'POZZO...', 'vieux', 'cri'], [T.cri + 1.7, T.appel - 0.1, 'GROS SALAUD !', 'vieux', 'cri'], [T.appel + 0.15, T.doigt - 0.1, 'Marie-Chantale, appelons ce salaud de Pozzo !', 'vieux']
     ];
     const parleur = (t, qui) => { const r = REPLIQUES.find(r => r[3] === qui && t >= r[0] && t < Math.min(r[1], r[0] + r[2].length * 0.065 + 0.2)); return r ? Math.abs(Math.sin((t - r[0]) * 13)) : 0; };
     const toile = document.getElementById('textes'), ctx2 = toile.getContext('2d'), POLICE = 'Limelight, Broadway, "Gill Sans MT", Futura, sans-serif';
-    const bouches = { pozzo: () => teteP.localToWorld(v3(1.3, -0.5, 1.2)), fumeuse: () => F1.tete.bouche(), debout: () => F4.tete.bouche(), vieux: () => vieux.tete.g.localToWorld(v3(-0.08, -0.07, 0.1)) };
-    const PLACES = { pozzo: [0.77, 0.15], fumeuse: [0.72, 0.2], debout: [0.3, 0.17], vieux: [0.27, 0.17] };
+    const PLACES = { pozzo: [0.77, 0.15], fumeuse: [0.72, 0.2], filles: [0.5, 0.17], debout: [0.3, 0.17], vieux: [0.27, 0.17] };
     function dessineTextes(t) {
       const w = toile.width, h = toile.height, c = ctx2, u = Math.min(h, w * 0.8);
       c.clearRect(0, 0, w, h);
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
       for (const [a, b, texte, qui, genre] of REPLIQUES) {
         if (t < a || t >= b) continue;
-        const pop = 1 + 0.25 * Math.sin(Math.PI * borne(t, [a, a + 0.18])) * (1 - borne(t, [a, a + 0.18])), corps = u * (genre === 'cri' ? 0.088 : genre === 'bruit' ? 0.075 : 0.047) * pop;
-        c.font = `400 ${corps}px ${POLICE}`;
+        const pop = 1 + 0.25 * Math.sin(Math.PI * borne(t, [a, a + 0.18])) * (1 - borne(t, [a, a + 0.18])), corps = u * (genre === 'cri' ? 0.08 : genre === 'bruit' ? 0.075 : 0.043) * pop;
+        c.font = genre === 'bruit' ? `400 ${corps}px ${POLICE}` : `600 ${corps}px Poppins, "Segoe UI", Verdana, sans-serif`; // bulles : police lisible
         // Retour à la ligne
         const max = w * (genre === 'bruit' ? 0.9 : 0.4), rangs = [''];
         for (const m of texte.replace(/ ([!?])/g, '\u00a0$1').split(' ')) { const e = rangs.at(-1) ? rangs.at(-1) + ' ' + m : m; if (c.measureText(e).width > max && rangs.at(-1)) rangs.push(m); else rangs[rangs.length - 1] = e; }
         const l = Math.max(...rangs.map(r => c.measureText(r).width)), H = rangs.length * corps * 1.2;
         if (genre === 'bruit') { c.save(); c.translate(w / 2, h * 0.14); c.rotate(-0.04); c.lineWidth = corps * 0.22; c.strokeStyle = '#000'; c.strokeText(texte, 0, 0); c.fillStyle = '#fff'; c.fillText(texte, 0, 0); c.restore(); continue; }
         const [fx, fy] = t >= T.dessous && t < T.redresse ? [0.27, 0.12] : t >= T.redresse && t < T.as ? [0.84, 0.1] : PLACES[qui], bx = Math.min(w - l / 2 - corps, Math.max(l / 2 + corps, w * fx)), by = Math.max(H / 2 + corps * 0.9, h * fy), rx = l / 2 + corps * 0.65, ry = H / 2 + corps * 0.45;
-        const p = bouches[qui]().project(camera), px = (p.x + 1) / 2 * w, py = (1 - p.y) / 2 * h, dx = px - bx, dy = py - by, bas = Math.max(0.2, 1 - corps * 0.5 / Math.hypot(dx, dy));
         const bulle = new Path2D();
         if (genre === 'cri') { const n = 26; for (let i = 0; i <= n * 2; i++) { const an = i / (n * 2) * Math.PI * 2, k = i % 2 ? 1.02 : 1.24 + 0.1 * Math.sin(i * 2.7), q = Math.pow(Math.abs(Math.cos(an)) ** 3 + Math.abs(Math.sin(an)) ** 3, -1 / 3); bulle[i ? 'lineTo' : 'moveTo'](bx + Math.cos(an) * rx * k * q, by + Math.sin(an) * ry * k * q); } bulle.closePath(); }
         else bulle.roundRect(bx - rx, by - ry, rx * 2, ry * 2, Math.min(ry, corps));
-        const queue = new Path2D(), o = Math.min(rx * 0.5, Math.max(-rx * 0.5, dx * 0.4)); queue.moveTo(bx + o - corps * 0.4, by + ry * 0.8); queue.lineTo(mix(bx, px, bas), mix(by, py, bas)); queue.lineTo(bx + o + corps * 0.4, by + ry * 0.8); queue.closePath();
         c.lineWidth = Math.max(3, u * 0.007); c.strokeStyle = '#fff'; c.fillStyle = '#000';
-        c.stroke(bulle); c.stroke(queue); c.fill(bulle); c.fill(queue);
+        c.stroke(bulle); c.fill(bulle);
         c.fillStyle = '#fff'; rangs.forEach((r, i) => c.fillText(r, bx, by + (i - (rangs.length - 1) / 2) * corps * 1.2 + corps * 0.05));
       }
       // Titre de fin
@@ -1027,6 +1202,7 @@
     const devant = (f, d, angle, haut = 0) => { const p = f.cou.getWorldPosition(v3(0, 0, 0)), a = f.rot + angle; return [p.x + Math.sin(a) * d, p.y + haut, p.z + Math.cos(a) * d]; };
     const visage = (f, y = 0, x = 0) => { const p = f.cou.getWorldPosition(v3(0, 0, 0)); return [p.x + x, p.y + y, p.z]; };
     scene.updateMatrixWorld(true);
+    const pres = (f, x, y, z) => f.g.localToWorld(v3(x, y, z)).toArray(); // point dans le repère d'une joueuse
     const PLANS = [
       [T.salon, [0.6, 4.3, 6.1], [0, 2.9, -6], [0.1, 1.9, 3.9], [0, 1.25, -1.6]],
       [T.fume, [0.1, -60.12, 4.1], [0.1, -60.12, 0], [0.08, -59.98, 3.3], [0.08, -59.98, 0]],
@@ -1036,29 +1212,41 @@
       [T.portrait3, [-0.35, -120.18, 4.3], [-0.35, -120.18, 0], [-0.22, -120.08, 3.5], [-0.22, -120.08, 0]],
       [T.rouge, [0, -100.02, 3.9], [0, -100.02, 0], [0, -100, 3.2], [0, -100, 0]],
       [T.complices, [0.25, 1.5, 0.1], [0.02, 1.34, -1.6], [-0.1, 1.48, -0.1], [0.02, 1.36, -1.6]],
-      [T.bottes, [0, -160.75, 2.9], [0, -160.75, 0], [-0.3, -159.95, 4.4], [-0.3, -159.95, 0]],
-      [T.escarpins, [0.1, -180, 2.9], [0.1, -180, 0], [-0.08, -179.96, 3.5], [-0.08, -179.96, 0]],
+      // Les chaussures, portées : bottes de la fumeuse, escarpins de celle qui est debout
+      [T.jambes, pres(F3, 1.35, 1.0, 2.15), pres(F3, 0.06, 0.66, 0.3), pres(F3, 1.2, 0.95, 2.05), pres(F3, 0.08, 0.68, 0.35)],
+      [T.bottes, pres(F1, 0.95, 0.42, 1.15), pres(F1, 0.1, 0.2, 0.6), pres(F1, 0.72, 0.5, 0.98), pres(F1, 0.09, 0.22, 0.58)],
+      [T.escarpins, pres(F4, -0.75, 0.42, 0.85), pres(F4, 0.04, 0.15, 0.06), pres(F4, -0.35, 0.45, 1.05), pres(F4, 0.06, 0.18, 0.04)],
       [T.debout, devant(F4, 3.3, 0.7, -0.75), visage(F4, -0.87), devant(F4, 2.9, 0.45, -0.7), visage(F4, -0.8)],
       [T.portrait4, [-0.33, -200.4, 4.6], [-0.33, -200.4, 0], [-0.33, -200.25, 4.0], [-0.33, -200.25, 0]],
       [T.toc, [0.1, 1.75, 3.1], [0, 1.2, -1.4], [0.1, 1.75, 2.9], [0, 1.2, -1.4]],
-      [T.porte, [0, 0.16, 1.7], [0, 1.85, AV], [0, 0.1, 3.4], [0, 1.6, AV - 0.7]],
-      [T.sourit[0] - 0.1, [0, 0.1, 3.5], [0, 1.42, AV - 0.7], [0, 0.1, 3.75], [0, 1.5, AV - 0.7]],
+      [T.porte, [0, 0.16, 1.7], [0, 1.85, AV], [0, 0.12, 2.6], [0, 1.6, AV - 0.7]],
+      [T.surprise, [0.2, 1.65, 2.5], [0.15, 1.22, -1.4], [0.25, 1.6, 2.1], [0.2, 1.22, -1.4]],
+      [T.sourit[0], [0, 0.12, 2.5], [0, 1.58, AV - 0.7], [0, 0.2, 2.3], [0, 1.62, AV - 0.7]],
+      [T.sadique, [0.12, 1.05, 3.9], [0, 1.72, AV - 0.7], [0.06, 1.2, 4.25], [0, 1.7, AV - 0.7]],
+      [T.carte[0] - 0.2, [0, 0.15, 2.4], [0, 1.6, AV - 0.7], [0, 0.2, 2.3], [0, 1.62, AV - 0.7]],
+      [T.interet, devant(F1, 1.1, -1, 0.02), visage(F1, 0, 0.06), devant(F1, 0.95, -1, 0.02), visage(F1, 0, 0.06)],
+      [T.champagne, [0, 0.12, 2.5], [0, 1.6, AV - 0.7], [0, 0.12, 2.8], [0, 1.6, AV - 0.7]],
+      [T.vante, [0, 0.1, 3.5], [0, 1.42, AV - 0.7], [0, 0.1, 3.75], [0, 1.5, AV - 0.7]],
       [T.torse, [0, 0.3, 3.4], [0, 1.2, AV - 0.7], [0, 0.3, 3.7], [0, 1.2, AV - 0.7]],
       [T.moteur[0], [0.35, 0.22, 2.9], [0, 1.3, AV - 0.7], [0.2, 0.22, 2.75], [0, 1.3, AV - 0.7]],
       [T.bof, devant(F1, 1.05, -0.95, 0.02), visage(F1, 0, 0.06), devant(F1, 0.9, -1, 0.02), visage(F1, 0, 0.06)],
       [T.cb, [-0.5, 0.98, -1.15], [0.38, 1.4, 1.6], [-0.35, 0.95, -0.85], [0.42, 1.42, 1.6]],
       [T.donne, [-2.9, 2.2, 1.9], [0.4, 1.05, 0.3], [-2.4, 2.5, 2.4], [0.4, 1, 0.3]],
       [T.tpe1, [0.5, -19.6, 6.5], [0, -19.8, 0], [0.2, -19.4, 4.6], [0, -19.35, 0]],
+      [T.jeu1, pres(F3, 1.0, 0.78, 1.65), pres(F3, 0.1, 0.36, 0.6), pres(F3, 0.8, 0.72, 1.45), pres(F3, 0.12, 0.36, 0.62)],
       [T.sueur, [0.15, 0.92, -0.3], [0.4, 1.62, 1.7], [0.3, 0.9, 0.0], [0.42, 1.66, 1.7]],
       [T.dessous, [-0.72, 0.22, -0.5], [-0.42, 0.41, 1.2], [-0.7, 0.24, -0.38], [-0.42, 0.41, 1.2]],
       [T.redresse, [0.15, 0.92, -0.3], [0.4, 1.55, 1.7], [0.3, 0.9, -0.05], [0.42, 1.62, 1.7]],
       [T.as, [0, 1.9, 0.75], [0, 0.76, -0.05], [0, 1.6, 0.6], [0, 0.76, 0]],
+      [T.jeu2, [0.75, 1.05, 1.75], [0.05, 0.62, -1.1], [0.35, 1.0, 1.5], [0.03, 0.62, -1.1]],
       [T.tpe2, [-0.5, -19.6, 6.5], [0, -19.8, 0], [-0.2, -19.4, 4.6], [0, -19.35, 0]],
+      [T.col, [0, -139.65, 3.7], [0, -139.65, 0], [0, -139.62, 3.2], [0, -139.62, 0]],
       [T.chauffe, devant(F4, 1.7, 0.1, -0.05), visage(F4, -0.1), devant(F4, 1.45, 0.05, -0.05), visage(F4, -0.06)],
       [T.craque, [-0.4, 0.95, -0.9], [0.42, 1.5, 1.6], [-0.1, 0.9, -0.35], [0.45, 1.6, 1.6]],
       [T.picon, [39.7, 1.35, 3.0], [40.1, 1.15, -0.3], [39.8, 1.35, 2.6], [40.1, 1.2, -0.3]],
       [T.releve, [0, -39.9, 7.6], [0, -40, 0], [0, -40, 5], [0, -40.05, 0]],
       [T.cri, [40.1, 1.35, 1.7], [40.12, 1.45, -0.2], [40.05, 1.38, 1.15], [40.08, 1.5, -0.2]],
+      [T.appel, [39.75, 1.4, 2.5], [40.1, 1.35, -0.3], [39.8, 1.42, 2.2], [40.1, 1.38, -0.3]],
       [T.doigt, [80, 0.12, 4.3], [79.95, 1.5, 0], [80, 0.12, 4.0], [79.95, 1.72, 0]]
     ];
 
@@ -1076,7 +1264,13 @@
 
       salon.visible = t < T.picon; picon.visible = t >= T.picon && !final; halo.visible = t >= T.porte && t < T.cb;
       feu.pose(t); fumee.pose(t);
-      const ouvre = doux(borne(t, T.ouvre)) * (t < T.cb ? 1 : 0);
+      // La porte s'entrouvre, hésite, puis s'ouvre en grand
+      const uP = borne(t, T.ouvre), ouvre = (0.1 * doux(Math.min(1, uP / 0.3)) + 0.9 * doux(Math.max(0, (uP - 0.32) / 0.68))) * (t < T.cb ? 1 : 0);
+      const jour = 1.05 * (1 - Math.cos(Math.min(Math.PI / 2, 1.75 * ouvre))) + 0.03 * Math.min(1, ouvre * 12);
+      halo.material.color.set('#5a5a5a').multiplyScalar(Math.min(1, ouvre * 1.2));
+      rai.o.visible = t >= T.ouvre[0] && t < T.vante; if (rai.o.visible) rai.pose(jour);
+      fente.o.visible = t >= T.ouvre[0] && uP < 0.75; if (fente.o.visible) fente.pose(jour);
+      penombre.visible = t >= T.porte && t < T.marche[1]; penombre.material.opacity = 0.86 * (1 - doux(borne(t, [T.ouvre[0] + 1.8, T.marche[0] + 0.3])));
       for (const [b, s] of battants) b.rotation.y = s * 1.75 * ouvre;
 
       // Les joueuses : respiration, regards, clignements
@@ -1087,11 +1281,30 @@
         f.tete.parle(false); f.tete.tourne(1);
       });
       // Les complices échangent un regard, puis un clin d'œil
-      if ((t >= T.complices && t < T.bottes) || t >= T.chauffe) {
+      if ((t >= T.complices && t < T.jambes) || t >= T.chauffe) {
         const r = doux(borne(t, [T.complices + 0.4, T.complices + 0.9]));
         F2.cou.rotation.y = 0.5 * r; F3.cou.rotation.y = -0.5 * r;
-        if (t < T.bottes) F3.tete.tourne(-1); // de profil, face à sa complice
+        if (t < T.jambes) F3.tete.tourne(-1); // de profil, face à sa complice
         if (t > T.complices + 1.4 && t < T.complices + 1.8) F3.tete.clin(0);
+      }
+      // Jeux de jambes. Avant la partie : la troisième joueuse décroise les jambes, en tend une et lisse son bas.
+      // Pendant la partie : l'escarpin se balance au bout du pied, puis deux joueuses croisent les jambes en mesure.
+      {
+        const plan = t >= T.jambes && t < T.bottes ? 1 : t >= T.jeu1 && t < T.sueur ? 2 : t >= T.jeu2 && t < T.tpe2 ? 3 : 0;
+        const u = t - [T.jambes, T.jambes, T.jeu1, T.jeu2][plan], e = (a, b) => doux(borne(u, [a, b])), etapes = (l, d) => { const n = l.findLastIndex(q => u >= q[0]); return n < 0 ? [d, d, 0] : [n ? l[n - 1][2] : d, l[n][2], +e(l[n][0], l[n][1]).toFixed(3)]; };
+        if (plan === 3) {
+          const pas = { D: etapes([[0.3, 0.75, 'tendue'], [1.2, 1.65, 'sol']], 'croise'), G: etapes([[1.35, 1.8, 'tendue'], [2.3, 2.8, 'croise']], 'sol'), croix: 1 };
+          jambes3(pas); jambes2(pas);
+        } else {
+          jambes2({ G: ['sol', 'sol', 0], D: ['sol', 'sol', 0], croix: 0 });
+          if (plan === 2) jambes3({ G: ['sol', 'sol', 0], D: ['croise', 'leve', 0.17 + 0.17 * Math.sin(u * 7.2 - 1.2)], croix: 1, glisse: e(0.7, 1.1) * (1 - e(2.7, 3)) * (0.85 + 0.15 * Math.sin(u * 14.4)) });
+          else {
+            const prise = plan ? e(1.7, 2.3) * (1 - e(3.7, 4.2)) : 0, avant = t < T.jambes;
+            jambes3({ G: avant || plan ? etapes([[0.4, 0.8, 'leve'], [0.8, 1.2, 'sol']], 'croise') : ['sol', 'sol', 0], D: avant || plan ? etapes([[1.0, 1.35, 'leve'], [1.35, 1.9, 'tendue'], [3.9, 4.5, 'croise']], 'sol') : ['croise', 'croise', 0], croix: 1 - 0.6 * Math.max(0, 1 - Math.abs(u - 1.1) / 0.7), prise, lisse: mix(0.62, 0.12, e(2.3, 3.6)) });
+            if (plan) F3.cou.rotation.z = 0.22 * prise;
+          }
+        }
+        table.visible = !plan; // hors du champ de ces plans rapprochés
       }
       const seule2 = [[F4, T.debout, T.portrait4, -0.05]].find(q => t >= q[1] && t < q[2]);
       halo2.visible = !!seule2; [F2, F3].forEach(f => { let o = f.cou; while (o.parent !== salon && o.parent !== scene) o = o.parent; o.visible = !seule2; }); // le fond du halo les couperait en deux
@@ -1102,28 +1315,41 @@
       }
       profil.visible = t >= T.fume && t < T.portrait2; yeux2.visible = t >= T.yeux && t < T.portrait3; profil2.visible = t >= T.portrait2 && t < T.yeux; profil3.visible = t >= T.portrait3 && t < T.rouge;
       if (profil.visible) { bouffee.pose(t - T.fume); filetCig.pose(t); }
+      col3.visible = t >= T.col && t < T.chauffe;
+      if (col3.visible) {
+        const u = t - T.col, e = (a, b) => doux(borne(u, [a, b])), tord = Math.sin(Math.PI * borne(u, [0.65, 1.15])), k = e(1.05, 1.5);
+        boutonnage.pose(k); doigts.position.set(mix(1.0, 0.44, e(0, 0.6)) + 0.13 * k + 0.35 * e(1.6, 2.3), mix(-1.0, -0.33, e(0, 0.6)) - 0.45 * e(1.6, 2.3), 0.12);
+        doigts.quaternion.setFromUnitVectors(v3(0, 1, 0), v3(-0.62 + 0.12 * tord, 0.78, 0).normalize());
+      }
       bouche3.visible = t >= T.rouge && t < T.complices;
       if (bouche3.visible) {
         const u = t - T.rouge, x = mix(-1, 1, doux(borne(u, [0.25, 1.8]))), k = doux(borne(u, [2.1, 2.7])), sort = doux(borne(u, [1.8, 2.15]));
-        contour3.pose(k); nu.pose(k); peint.pose(k, x); lueur.pose(k); lueur.o.visible = u > 2;
+        contour3.pose(k); fondNu(k, 1); fondPeint(k, x); nu.pose(k); peint.pose(k, x); lueur.pose(k); lueur.o.visible = u > 2;
         tubeRouge.position.copy(levre3(LM, x, k)).add(v3(sort * 1.2, -0.06 - sort * 2, 0.1));
       }
-      planBottes.visible = t >= T.bottes && t < T.escarpins; planEscarpins.visible = t >= T.escarpins && t < T.debout; profil4.visible = t >= T.portrait4 && t < T.toc;
+      profil4.visible = t >= T.portrait4 && t < T.toc;
       if (profil4.visible) { const u = t - T.portrait4, k = u > 1.15 && u < 1.7; clin4.ouvert.visible = !k; clin4.ferme.visible = k; as4.position.y = profil4Bas + 0.42 * (doux(borne(u, [0.5, 0.95])) - 1); as4.visible = u > 0.5; }
-      asCache.visible = t >= T.toc && t < T.as; asCache.scale.y = 1;
+      asCache.visible = t >= T.toc && t < T.as && table.visible; asCache.scale.y = 1;
       if (yeux2.visible) {
         const u = t - T.yeux, k = Math.max(0.1 - 0.1 * doux(borne(u, [0.2, 0.7])), ...[[0, 0.35, 0.35], [1.15, 1.27, 0.12]].map(([a, b, d]) => u < a ? 0 : a ? 1 - Math.min(1, Math.abs(u - b) / d) : 1 - doux(borne(u, [0.05, 0.5])))), gx = 0.09 * (1 - doux(borne(u, [0.55, 0.85])));
         yeuxClairs.pose(k, gx * -1, 0); yeuxGris.pose(k, gx * -1, 0);
         for (const [s, e] of eclats) e.forEach((o, i) => { o.visible = k < 0.25; o.position.x = s * 0.98 + s * 0.02 + [0.085, -0.07][i] - gx; });
       }
       if (t >= T.bof && t < T.cb) { F1.cou.rotation.set(0.06, 0.04, 0.09); F1.tete.cligne(t < T.bof + 0.45); F1.tete.parle(parleur(t, 'fumeuse') > 0.45); }
-      F4.tete.parle(parleur(t, 'debout') > 0.45);
+      if (t >= T.interet && t < T.champagne) { F1.cou.rotation.set(0.06, 0.04, 0.09 + 0.05 * Math.sin((t - T.interet) * 5)); F1.tete.parle(parleur(t, 'fumeuse') > 0.45); }
+      F2.tete.parle(parleur(t, 'filles') > 0.45);
+      F4.tete.parle(Math.max(parleur(t, 'debout'), parleur(t, 'filles')) > 0.45);
       if (t >= T.chauffe) F4.cou.rotation.set(0.04, 0.1, -0.12);
       if (t < T.picon) [F1, F2, F3, F4].forEach(f => f.tete.oriente());
 
       // Pozzo
-      pozzo.visible = (t >= T.ouvre[0] && t < T.bof) || enTable || final;
-      if (final) { pozzo.position.set(80, 0, 0); pozzo.rotation.y = 0; } else if (enTable) { pozzo.position.set(0.45, 0, 1.75); pozzo.rotation.y = Math.PI + 0.1; } else { pozzo.position.set(0, 0, AV - 0.7); pozzo.rotation.y = Math.PI; }
+      pozzo.visible = (t >= T.porte && t < T.bof) || (enTable && table.visible) || final;
+      if (final) { pozzo.position.set(80, 0, 0); pozzo.rotation.y = 0; } else if (enTable) { pozzo.position.set(0.45, 0, 1.75); pozzo.rotation.y = Math.PI + 0.1; } else {
+        // Il attend derrière la porte, puis entre en trois pas lourds
+        const u = borne(t, T.marche), pas = u * 3, k = u < 1 ? (Math.floor(pas) + doux(Math.min(1, (pas % 1) / 0.75))) / 3 : 1;
+        pozzo.position.set(0, u < 1 ? 0.05 * Math.abs(Math.sin(pas * Math.PI)) : 0, mix(AV + 0.75, AV - 0.7, k)); pozzo.rotation.y = Math.PI;
+      }
+      const reverence = t < T.torse ? doux(borne(t, [mix(...T.salue, 0.5), T.salue[1] + 0.1])) * (1 - doux(borne(t, [T.pose1[0] - 0.5, T.pose1[1] - 0.2]))) : 0;
       // Il se penche sous la table, tête relevée vers nous
       const penche = doux(borne(t, [T.dessous + 0.25, T.dessous + 0.9]));
       pozzo.rotation.x = dessous ? -mix(1.05, 1.31, penche) : 0;
@@ -1136,7 +1362,8 @@
       const angle = tourneM * 21, chaud = t >= T.chauffe && t < T.picon ? doux(borne(t, [T.chauffe, T.picon - 0.6])) : redresse ? 0.95 : panique ? 0.25 : 0;
       const rire = final && t > T.leve[1] ? Math.abs(Math.sin(t * 12)) : 0;
       robot.position.y = 5.1 + (actif ? 0.07 * Math.sin(t * 63) : 0) + rire * 0.1;
-      robot.rotation.z = actif ? 0.02 * Math.sin(t * 42) : final ? 0.03 * Math.sin(t * 6) : panique ? 0.02 * chaud * Math.sin(t * 50) : 0;
+      robot.rotation.x = 0.2 * reverence;
+      robot.rotation.z = actif ? 0.02 * Math.sin(t * 42) : final ? 0.03 * Math.sin(t * 6) : panique ? 0.02 * chaud * Math.sin(t * 50) : t > T.marche[0] && t < T.marche[1] ? 0.05 * Math.sin(borne(t, T.marche) * 3 * Math.PI) : 0;
       const zipFait = t >= T.zip[0] && t < T.cb;
       curseur.position.y = zipFait ? mix(HA, B + 0.2, zip) : HA;
       curseur.visible = volet < 0.05;
@@ -1153,22 +1380,37 @@
         piston.position.x = px; tige.position.set((px + mx) / 2, (0.72 + my) / 2, s > 0 ? 0.44 : 0.36); tige.rotation.z = Math.atan2(0.72 - my, px - mx); corps.scale.x = l; bouts[0].position.x = -l / 2; bouts[1].position.x = l / 2;
       }
       // Expression
-      const parle = parleur(t, 'pozzo'), sourire = t < T.torse ? doux(borne(t, T.sourit)) : 1, decu = t > T.moteur[1] && t < T.bof;
-      regardP.panique.visible = panique || decu; regardP.gai.visible = !regardP.panique.visible && (actif || (final && t > T.leve[1]) || (t >= T.cb && t < T.donne) || dessous); regardP.sur.visible = !regardP.panique.visible && !regardP.gai.visible;
+      const parle = parleur(t, 'pozzo'), sadique = t >= T.sadique && t < T.pose1[0], sourire = t < T.torse ? doux(borne(t, T.sourit)) : 1, decu = t > T.moteur[1] && t < T.bof;
+      regardP.panique.visible = panique || decu; regardP.gai.visible = !regardP.panique.visible && (actif || (final && t > T.leve[1]) || (t >= T.cb && t < T.donne) || dessous); regardP.sadique.visible = sadique; regardP.sur.visible = !regardP.panique.visible && !regardP.gai.visible && !sadique;
       pupilles.forEach((q, i) => { q.position.x = (i ? 0.9 : -0.9) + (decu ? 0 : 0.22 * Math.sin(t * 7)); q.position.y = 0.35 + (decu ? -0.3 : 0.1 * Math.sin(t * 11)); });
-      if (panique) boucheP.pose(1.1, -0.12 + 0.06 * Math.sin(t * 31), 0.3 + 0.5 * parle); else if (decu) boucheP.pose(0.6, -0.15, 0.02); else boucheP.pose(mix(0.8, 1.3, sourire), mix(0.02, 0.35, sourire), mix(0, 0.22, sourire) + 0.45 * parle + 0.3 * rire);
-      teteP.rotation.set(decu ? 0.3 * doux(borne(t, [T.moteur[1] + 0.2, T.moteur[1] + 0.7])) : t >= T.porte && t < T.torse ? 0.12 : 0, panique ? 0.06 * Math.sin(t * 5) : 0, t < T.torse ? 0.09 * sourire : final ? 0.06 * Math.sin(t * 6 + 1) : 0);
+      if (sadique) { const k = doux(borne(t, [T.sadique, T.sadique + 0.7])); boucheP.pose(mix(1.3, 1.72, k), mix(0.35, 0.62, k), mix(0.22, 0.42, k) + 0.18 * parle); } else if (panique) boucheP.pose(1.1, -0.12 + 0.06 * Math.sin(t * 31), 0.3 + 0.5 * parle); else if (decu) boucheP.pose(0.6, -0.15, 0.02); else boucheP.pose(mix(0.8, 1.3, sourire), mix(0.02, 0.35, sourire), mix(0, 0.22, sourire) + 0.45 * parle + 0.3 * rire);
+      teteP.rotation.set(decu ? 0.3 * doux(borne(t, [T.moteur[1] + 0.2, T.moteur[1] + 0.7])) : t >= T.porte && t < T.torse ? 0.12 + 0.2 * reverence : 0, panique ? 0.06 * Math.sin(t * 5) : 0, t < T.torse ? 0.09 * sourire : final ? 0.06 * Math.sin(t * 6 + 1) : 0);
       if (dessous) teteP.rotation.set(-1.2, 0.12 * Math.sin((t - T.dessous) * 2), 0.16 * penche + 0.04 * Math.sin(t * 6));
       TOLE_CHAUDE.color.set(BLEU).lerp(new THREE.Color(ROUGE), chaud); FOND_CHAUD.color.set(TOLE).lerp(new THREE.Color('#1c0302'), chaud); GRILLE_TETE.color.set('#1f5876').lerp(new THREE.Color('#c3251b'), chaud);
       ampoule.visible = chaud < 0.3 || Math.sin(t * 25) > 0;
       // Bras
-      croises.visible = t < T.torse; repos.visible = t >= T.torse && t < T.cb; tableP.visible = brasCB.visible = enTable && !dessous; leveP.visible = cotes.visible = final;
+      entree.visible = t < T.cb; chapeau.visible = t < T.cb || final;
+      const coiffeQ = teteP.quaternion.clone().multiply(penche3(-0.04, 0, -0.07)), coiffeP = v3(0, 1.47, 0).applyQuaternion(teteP.quaternion).add(teteP.position);
+      if (final) { chapeau.position.copy(coiffeP); chapeau.quaternion.copy(coiffeQ); } // chapeau remis pour le salut final
+      let mainD;
+      if (t < T.cb) {
+        // De geste en geste : [début, fin, bras, chapeau]
+        const GESTES = [[...T.prend, 'prend', null], [...T.ote, 'ote', 'ote'], [T.salue[0], mix(...T.salue, 0.5), 'large', 'large'], [mix(...T.salue, 0.5), T.salue[1] + 0.1, 'salue', 'salue'], [...T.pose1, 'repos', 'repos']];
+        const n = GESTES.findLastIndex(g => t >= g[0]), g = GESTES[n], k = g ? doux(borne(t, [g[0], g[1]])) : 0;
+        brasG(n > 0 ? GESTES[n - 1][2] : 'croise', g ? g[2] : 'croise', k); 
+        const GD = [[T.prend[0], T.prend[1] + 0.2, 'reposD'], [...T.carte, 'montreD'], [T.champagne + 0.1, T.champagne + 0.5, 'hautD'], [T.vante - 0.05, T.vante + 0.5, 'reposD']], nd = GD.findLastIndex(q => t >= q[0]);
+        mainD = brasD(nd > 0 ? GD[nd - 1][2] : 'croiseD', nd < 0 ? 'croiseD' : GD[nd][2], nd < 0 ? 0 : doux(borne(t, [GD[nd][0], GD[nd][1]])));
+        const [p0, q0] = PRISES[GESTES[n - 1]?.[3]] ?? [coiffeP, coiffeQ], [p1, q1] = PRISES[g?.[3]] ?? [coiffeP, coiffeQ];
+        chapeau.position.copy(p0).lerp(p1, k); chapeau.quaternion.copy(q0).slerp(q1, k);
+      }
+      const libre = t - T.ote[0] - 0.25; antenne.scale.y = final ? 0.62 : t >= T.cb ? 1 : libre < 0 ? 0.62 : 1 - 0.38 * Math.exp(-libre * 4) * Math.cos(libre * 22);
+      tableP.visible = brasCB.visible = enTable && !dessous; leveP.visible = cotes.visible = final;
       const abat = borne(t, T.pose) ** 2; brasCB.rotation.x = t < T.donne ? mix(-0.85, 0, abat) : 0;
       leveP.rotation.z = 1.7 * (1 - doux(borne(t, T.leve))); majeur.scale.y = Math.max(0.05, doux(borne(t, [T.leve[1], T.leve[1] + 0.18])));
       // CB : dans la main, puis sur la table
-      cb.visible = t >= T.cb && t < T.picon;
+      const presente = t > T.carte[0] + 0.15 && t < T.vante; cb.visible = presente || (t >= T.cb && t < T.picon && table.visible);
       robot.updateWorldMatrix(true, true);
-      if (abat < 1) { cb.position.copy(brasCB.localToWorld(v3(-0.35, -1.6, 4.4))); cb.rotation.set(-0.3 - abat * 1.25, Math.PI * (1 - abat), 0); } else { cb.position.set(0.12, 0.775, 0.55); cb.rotation.set(-Math.PI / 2, 0, Math.PI + 0.15); }
+      if (presente) { cb.position.copy(robot.localToWorld(mainD.clone().add(v3(0, 0.75, 0.35)))); cb.rotation.set(0, Math.PI, 0.12 * Math.sin(t * 5)); } else if (abat < 1) { cb.position.copy(brasCB.localToWorld(v3(-0.35, -1.6, 4.4))); cb.rotation.set(-0.3 - abat * 1.25, Math.PI * (1 - abat), 0); } else { cb.position.set(0.12, 0.775, 0.55); cb.rotation.set(-Math.PI / 2, 0, Math.PI + 0.15); }
       misePozzo.forEach((j, i) => { j.visible = t < T.as; });
 
       // Sueur, vapeur
@@ -1187,8 +1429,8 @@
       // Cartes
       for (const c of VOLEES) { const u = t - c.t0; c.g.visible = u > 0 && u < 2.2 && t < T.bof; if (!c.g.visible) continue; const y = 1.15 + c.vy * u - 2.6 * u * u; c.g.position.set(c.vx * u, Math.max(0.01, y), AV - 0.9 + c.vz * u); if (y > 0.01) c.g.rotation.set(c.r.x * u, c.r.y * u, c.r.z * u); else c.g.rotation.set(-Math.PI / 2, 0, c.r.z); }
       const tb = borne(t, T.tombe); seule.visible = t >= T.tombe[0] && t < T.bof; seule.position.set(-0.62 + 0.16 * Math.sin(tb * 9) * (1 - tb * 0.5), mix(2.2, 0.55, tb), AV - 1.9); seule.rotation.set(0.5 * Math.sin(tb * 9), Math.PI, 0.6 * Math.sin(tb * 9 + 1));
-      for (const c of DONNE) { const u = doux(borne(t, [c.t0, c.t0 + 0.28])); c.g.visible = t > c.t0 && t < T.as; c.g.position.set(mix(-0.7, c.vers[0], u), 0.765 + 0.25 * Math.sin(u * Math.PI) + 0.0005 * c.t0, mix(-0.2, c.vers[1], u)); c.g.rotation.set(Math.PI / 2, 0, c.r + u * 5); }
-      for (const c of CARRE) { const u = doux(borne(t, [c.t0, c.t0 + 0.16])); c.g.visible = t > c.t0 && t < T.tpe2; c.g.position.set(c.x, 0.79 + 0.35 * (1 - u), 0.02 + 0.02 * Math.abs(c.x) * 3); }
+      for (const c of DONNE) { const u = doux(borne(t, [c.t0, c.t0 + 0.28])); c.g.visible = t > c.t0 && t < T.as && table.visible; c.g.position.set(mix(-0.7, c.vers[0], u), 0.765 + 0.25 * Math.sin(u * Math.PI) + 0.0005 * c.t0, mix(-0.2, c.vers[1], u)); c.g.rotation.set(Math.PI / 2, 0, c.r + u * 5); }
+      for (const c of CARRE) { const u = doux(borne(t, [c.t0, c.t0 + 0.16])); c.g.visible = t > c.t0 && t < T.jeu2; c.g.position.set(c.x, 0.79 + 0.35 * (1 - u), 0.02 + 0.02 * Math.abs(c.x) * 3); }
 
       // Terminal
       const tp = t >= T.tpe2 ? 1 : 0; ecranM.material.map = ecrans[tp]; cbTPE.position.y = mix(-3.6, -2.4, doux(borne(t, tp ? [T.tpe2, T.tpe2 + 0.3] : [T.tpe1, T.tpe1 + 0.3])));
@@ -1196,11 +1438,11 @@
 
       // Les Picon
       const colere = doux(borne(t, [T.cri, T.cri + 0.3])), pv = parleur(t, 'vieux');
-      vieux.tete.parle(pv > 0.3 || (t > T.cri + 1.7 && t < T.doigt)); vieux.tete.ouverte.scale.set(1, 1, 1);
+      vieux.tete.parle(pv > 0.3 || (t > T.cri + 1.7 && t < T.appel)); vieux.tete.ouverte.scale.set(1, 1, 1);
       vieux.tete.sourcils.forEach((o, i) => { const s = i ? 1 : -1; o.rotation.z = s * 0.35 * colere; o.position.set(-s * 0.002 * colere, -0.012 * colere, 0.004 * colere); });
       vieille.tete.sourcils.forEach((o, i) => { const s = i ? 1 : -1; o.rotation.z = s * 0.25; o.position.y = -0.006; });
-      vieux.cou.rotation.set(t < T.cri ? 0.2 : -0.1 * colere, 0, colere * 0.02 * Math.sin(t * 47)); vieux.papier.rotation.z = colere * 0.06 * Math.sin(t * 41); vieux.papier.position.y = 0.98 - 0.14 * colere;
-      vieux.tete.cligne(t % 3.1 > 3); vieille.cou.rotation.set(0.12, -0.35, 0.05 * Math.sin(t * 2)); vieux.cheveux.scale.y = 1 + 0.12 * colere;
+      vieux.cou.rotation.set(t < T.cri ? 0.2 : -0.1 * colere, 0.45 * doux(borne(t, [T.appel, T.appel + 0.35])), colere * 0.02 * Math.sin(t * 47)); vieux.papier.rotation.z = colere * 0.06 * Math.sin(t * 41); vieux.papier.position.y = 0.98 - 0.14 * colere;
+      vieux.tete.cligne(t % 3.1 > 3); vieille.cou.rotation.set(0.12, -0.35, 0.05 * Math.sin(t * 2)); vieux.cheveux.scale.y = 1 + 0.12 * colere; peauM.uniforms.teinte.value.set('#eab48c').lerp(ROUGEUR, 0.75 * colere);
       cercleRouge.pose(Math.max(0.001, doux(borne(t, [T.releve + 1.6, T.releve + 2.3])))); cercleRouge.o.visible = t > T.releve + 1.6;
 
       scene.updateMatrixWorld();
@@ -1220,7 +1462,7 @@
     }
 
     // ---------- Musique : petit jazz des années 30, original, calculé par le navigateur ----------
-    const VOLUME = 0.16;
+    const VOLUME = 0.4;
     let audio = null, minuterie = 0;
     function joueMusique() {
       if (!window.AudioContext) return;
@@ -1245,7 +1487,7 @@
       const GRILLE = [[48, 64, 67, 69], [45, 61, 67, 69], [50, 60, 65, 69], [43, 59, 65, 67], [48, 64, 67, 70], [41, 63, 69, 72], [42, 63, 66, 69], [43, 59, 65, 69]];
       const CHANT = [[0, 76, 0.6], [0.67, 79, 0.3], [1, 81, 0.9], [2.67, 79, 0.3], [3, 76, 0.9], [4.67, 73, 0.3], [5, 76, 0.6], [6, 79, 1.6], [8, 77, 0.6], [8.67, 74, 0.3], [9, 72, 0.9], [10.67, 74, 0.3], [11, 77, 0.9], [12.67, 74, 0.3], [13, 71, 1.8], [16, 72, 0.6], [16.67, 76, 0.3], [17, 79, 0.9], [18.67, 82, 0.3], [19, 79, 0.9], [20, 81, 0.6], [20.67, 77, 0.3], [21, 75, 1.8], [24, 78, 0.6], [24.67, 75, 0.3], [25, 72, 0.9], [26.67, 71, 0.3], [27, 74, 0.9], [28, 72, 0.6], [28.67, 71, 0.3], [29, 67, 1.8]];
       // Silences : on frappe à la porte, le moteur tourne et cale, Monsieur Picon crie
-      const MUETS = [[T.toc - 0.05, T.ouvre[0]], [T.zip[0] - 0.1, T.bof + 1.6], [T.releve + 1.4, T.leve[1]]], muet = d => MUETS.some(([a, b]) => d >= a && d < b);
+      const MUETS = [[T.toc - 0.05, T.marche[1]], [T.zip[0] - 0.1, T.bof + 1.6], [T.releve + 1.4, T.titre + 0.6]], muet = d => MUETS.some(([a, b]) => d >= a && d < b);
       for (let i = 0; i * NOIRE < T.fin - 0.3; i++) {
         const d = i * NOIRE; if (muet(d)) continue;
         const [b, ...ac] = GRILLE[Math.floor(i / 4) % 8], tps = i % 4;
@@ -1256,7 +1498,18 @@
       for (let m = 0; m * 32 * NOIRE < T.fin; m++) for (const [q, n, l] of CHANT) { const d = (m * 32 + q) * NOIRE; if (d < 2 || d > T.fin - 1.5 || muet(d) || muet(d + l * NOIRE)) continue; note(d, l * NOIRE * 1.1, n, 0.34, trompette, { type: 'sawtooth', monte: 0.03, vibre: 1 }); }
       // Bruitages
       for (const k of [0.05, 0.35, 0.65]) { note(T.toc + k, 0.14, 45, 1.2, colle, { type: 'sine', vers2: 36 }); souffle(T.toc + k, 0.05, 0.5, medium); }
-      note(T.ouvre[0], 1.2, 50, 0.12, medium, { type: 'sawtooth', monte: 0.2, vers2: 57 });
+      // Loquet, long grincement, trois pas de tôle, chapeau qui fend l'air, ressort de l'antenne
+      note(T.ouvre[0] - 0.12, 0.05, 74, 0.5, medium, { type: 'square' }); souffle(T.ouvre[0] - 0.12, 0.06, 0.4, medium);
+      [[0, 1.1, 47, 52], [1.35, 1.2, 49, 57], [2.5, 1.3, 53, 48]].forEach(([d, l, a, b]) => note(T.ouvre[0] + d, l, a, 0.1, medium, { type: 'sawtooth', monte: 0.3, vers2: b }));
+      for (const k of [0.25, 0.58, 0.92]) { const d = mix(...T.marche, k); note(d, 0.2, 40, 1.1, colle, { type: 'sine', vers2: 30 }); note(d, 0.12, 79, 0.12, medium, { type: 'square' }); souffle(d, 0.1, 0.35, medium); }
+      souffle(T.ote[0], 0.5, 0.25, aigu); souffle(T.salue[0], 0.6, 0.3, aigu);
+      // Sourire sadique : accord grave et tintement
+      [36, 42, 48, 51].forEach(n => note(T.sadique + 0.1, 1.6, n, 0.3, piano)); note(T.sadique + 0.6, 0.5, 96, 0.14, colle, { type: 'sine' });
+      // Nylon qu'on lisse, bouchon de champagne et bulles
+      souffle(T.jambes + 1.5, 0.3, 0.12, aigu); souffle(T.jambes + 2.3, 1.2, 0.14, aigu); souffle(T.jambes + 4, 0.4, 0.1, aigu);
+      for (const k of [0.3, 1.2, 1.35, 2.3]) souffle(T.jeu2 + k, 0.35, 0.14, aigu); for (const d of [T.jeu1 + 3, T.jeu2 + 1.62]) { note(d, 0.06, 84, 0.3, medium, { type: 'square' }); }
+      note(T.champagne + 0.35, 0.12, 60, 0.9, medium, { type: 'sine', vers2: 78 }); souffle(T.champagne + 0.42, 0.9, 0.3, aigu); for (let k = 0; k < 9; k++) note(T.champagne + 0.6 + k * 0.1, 0.05, 88 + (k * 5) % 9, 0.12, medium, { type: 'sine' });
+      for (let k = 0; k < 6; k++) note(T.ote[0] + 0.25 + k * 0.09, 0.07, 72 + (k % 2 ? 5 : 0) - k, 0.25 - k * 0.035, medium, { type: 'triangle' });
       for (let k = 0; k < 40; k++) note(mix(...T.zip, k / 40), 0.03, 76 + k * 0.5, 0.4, medium, { type: 'square' });
       for (let d = T.moteur[0], k = 0; d < T.moteur[1]; d += 0.15, k++) { souffle(d, 0.12, 0.9, medium); note(d, 0.1, k % 2 ? 40 : 45, 0.9, colle, { type: 'sine', vers2: 33 }); }
       // Le moteur s'arrête : souffle de vapeur et arpège de piano descendant
@@ -1266,9 +1519,22 @@
       for (let k = 0; k < 20; k++) souffle(T.donne + 0.3 + k * 0.09, 0.05, 0.35, aigu);
       for (let k = 0; k < 4; k++) souffle(T.as + 0.44 + k * 0.28, 0.08, 0.7, medium);
       for (const d of [T.tpe1, T.tpe2]) { note(d + 0.35, 0.12, 88, 0.35, colle, { type: 'square' }); note(d + 0.55, 0.25, 93, 0.35, colle, { type: 'square' }); }
+      souffle(T.col + 0.7, 0.3, 0.12, aigu); note(T.col + 1.12, 0.05, 91, 0.35, medium, { type: 'square' });
       souffle(T.craque, 1.7, 0.35, aigu);
       note(T.cri + 1.7, 0.9, 57, 0.6, medium, { type: 'sawtooth', monte: 0.02, vers2: 45 }); note(T.cri + 1.7, 0.9, 50, 0.9, colle, { type: 'sine', vers2: 28 });
-      note(T.leve[1], 0.35, 60, 0.5, trompette, { type: 'sawtooth', vers2: 79 });
+      // Glissando de trombone : grande montée jusqu'au doigt levé, note tenue, puis chute
+      const trombone = (d, etapes) => prevu(d, () => {
+        const a = t0 + d, fin = a + etapes.at(-1)[0], g = gain(0, colle), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2.5; f.connect(g);
+        g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(0.75, a + 0.06); g.gain.setValueAtTime(0.75, fin - 0.25); g.gain.linearRampToValueAtTime(0, fin);
+        const v = ctx.createOscillator(); v.frequency.value = 5.8; v.start(a); v.stop(fin);
+        [[1, 0.5, -7], [1, 0.5, 7], [0.5, 0.3, 0]].forEach(([k, force, ecart], i) => {
+          const o = ctx.createOscillator(); o.type = 'sawtooth'; o.detune.value = ecart; const h = gain(14, o.detune); v.connect(h);
+          etapes.forEach(([q, n]) => o.frequency[q ? 'exponentialRampToValueAtTime' : 'setValueAtTime'](hz(n) * k, a + q));
+          o.connect(gain(force, f)); o.start(a); o.stop(fin + 0.05); if (!i) o.onended = () => { f.disconnect(); g.disconnect(); };
+        });
+        etapes.forEach(([q, n]) => f.frequency[q ? 'exponentialRampToValueAtTime' : 'setValueAtTime'](hz(n) * 5 + 200, a + q));
+      });
+      trombone(T.doigt - 0.05, [[0, 34], [0.12, 34], [1.1, 58], [1.7, 58], [2.6, 34]]);
       file.sort((a, b) => a[0] - b[0]);
       let suivant = 0;
       const programme = () => { while (suivant < file.length && t0 + file[suivant][0] < ctx.currentTime + 1.5) file[suivant++][1](); if (suivant === file.length) clearInterval(minuterie); };
@@ -1299,7 +1565,7 @@
     dimensionne();
     dessine(instant = Number(fige ?? 0));
     // La police Art déco arrive après la première image
-    document.fonts.load('40px Limelight').then(() => dessine(instant), () => {});
+    Promise.all([document.fonts.load('40px Limelight'), document.fonts.load('600 40px Poppins')]).then(() => { refaire.forEach(f => f()); dessine(instant); }, () => {});
   </script>
 </body>
 </html>
