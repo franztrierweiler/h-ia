@@ -34,8 +34,8 @@
       salon: 0, fume: 6.5, portrait2: 10.1, yeux: 11.9, portrait3: 14.1, rouge: 16.6, complices: 19.4, jambes: 21.6, bottes: 26.4, escarpins: 28.1, debout: 29.8, portrait4: 31.5, toc: 34, porte: 35.3, ouvre: [36.1, 40.1], marche: [39.9, 41.7], surprise: 41.8, sourit: [44.1, 44.6],
       prend: [44.5, 45.2], ote: [45.4, 46.1], salue: [46.5, 47.3], sadique: 48.3, pose1: [51.6, 52.4], carte: [51.8, 52.4], interet: 54, champagne: 56, vante: 57.8,
       torse: 60.9, zip: [61.3, 62.6], volets: [62.7, 63.3], moteur: [63.3, 65.5], tombe: [65.9, 67], bof: 67.2,
-      cb: 69.3, pose: [69.9, 70.15], donne: 73.9, tpe1: 76.5, jeu1: 79.1, sueur: 82.5, dessous: 85.1, redresse: 89.1, signe: 92.1, as: 95.1, jeu2: 97.5, tpe2: 101.3, col: 103.7, tire: 106.1, chauffe: 109.5, craque: 111.2,
-      picon: 112.9, charges: 117.3, releve: 119.9, cri: 123.7, appel: 127.8, doigt: 130.8, leve: [132.8, 133.05], titre: 134.7, fin: 139.1
+      cb: 69.3, pose: [69.9, 70.15], donne: 73.9, tpe1: 76.5, jeu1: 79.1, sueur: 82.5, dessous: 85.1, redresse: 89.1, signe: 92.1, as: 95.1, jeu2: 97.5, balance: 98.65, jeu3: 102.05, tpe2: 104.7, col: 107.1, tire: 109.5, chauffe: 112.9, craque: 114.6,
+      picon: 116.3, charges: 120.7, releve: 123.3, cri: 127.1, appel: 131.2, doigt: 134.2, leve: [136.2, 136.45], titre: 138.1, fin: 142.5
     };
 
     const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -1334,6 +1334,8 @@
       [T.signe, [0.75, 1.25, 0.75], [0.12, 0.98, -1.4], [0.6, 1.2, 0.45], [0.12, 0.96, -1.4]],
       [T.as, [0, 1.9, 0.75], [0, 0.76, -0.05], [0, 1.6, 0.6], [0, 0.76, 0]],
       [T.jeu2, [0.75, 1.05, 1.75], [0.05, 0.62, -1.1], [0.35, 1.0, 1.5], [0.03, 0.62, -1.1]],
+      [T.balance, [0.72, 0.62, 0.12], [0.0, 0.37, -0.64], [0.6, 0.6, 0.06], [0.0, 0.38, -0.64]],
+      [T.jeu3, [0.65, 1.03, 1.65], [0.04, 0.62, -1.1], [0.35, 1.0, 1.5], [0.03, 0.62, -1.1]],
       [T.tpe2, [-0.5, -19.6, 6.5], [0, -19.8, 0], [-0.2, -19.4, 4.6], [0, -19.35, 0]],
       [T.col, [0, -139.65, 3.7], [0, -139.65, 0], [0, -139.62, 3.2], [0, -139.62, 0]],
       [T.tire, [0.32, 1.3, -0.5], [0.4, 1.5, 1.6], [0.36, 1.32, -0.25], [0.42, 1.5, 1.6]],
@@ -1387,15 +1389,17 @@
       // Jeux de jambes. Avant la partie : la troisième joueuse décroise les jambes, en tend une et lisse son bas.
       // Pendant la partie : l'escarpin se balance au bout du pied, puis deux joueuses croisent les jambes en mesure.
       {
-        const plan = t >= T.jambes && t < T.bottes ? 1 : t >= T.jeu1 && t < T.sueur ? 2 : t >= T.jeu2 && t < T.tpe2 ? 3 : t >= T.signe && t < T.as ? 4 : 0;
-        const u = t - [T.jambes, T.jambes, T.jeu1, T.jeu2, T.signe][plan], e = (a, b) => doux(borne(u, [a, b])), etapes = (l, d) => { const n = l.findLastIndex(q => u >= q[0]); return n < 0 ? [d, d, 0] : [n ? l[n - 1][2] : d, l[n][2], +e(l[n][0], l[n][1]).toFixed(3)]; };
+        const plan = t >= T.jambes && t < T.bottes ? 1 : t >= T.jeu1 && t < T.sueur ? 2 : t >= T.jeu2 && t < T.tpe2 ? 3 : t >= T.signe && t < T.as ? 4 : 0, pendus = plan === 3 && t >= T.balance && t < T.jeu3;
+        const u = t - [T.jambes, T.jambes, T.jeu1, t < T.jeu3 ? T.jeu2 : T.jeu2 + T.jeu3 - T.balance, T.signe][plan], e = (a, b) => doux(borne(u, [a, b])), etapes = (l, d) => { const n = l.findLastIndex(q => u >= q[0]); return n < 0 ? [d, d, 0] : [n ? l[n - 1][2] : d, l[n][2], +e(l[n][0], l[n][1]).toFixed(3)]; };
         if (plan === 3) {
-          F1.g.position.set(-1.9, 0, -0.3); F1.g.rotation.y = 1.05; F2.g.position.x = -0.37; F2.g.rotation.y = 0.12; F3.g.visible = true;
+          F1.g.position.set(-1.9, 0, -0.3); F1.g.rotation.y = 1.05; F2.g.position.x = pendus ? -0.2 : -0.37; F2.g.rotation.y = pendus ? 0 : 0.12; F3.g.visible = true; F3.g.position.x = pendus ? 0.26 : 0.4; F3.g.rotation.y = pendus ? 0 : -0.12;
           const pas = { D: etapes([[0.3, 0.75, 'tendue'], [1.2, 1.65, 'sol']], 'croise'), G: etapes([[1.35, 1.8, 'tendue'], [2.3, 2.8, 'croise']], 'sol'), croix: 1 };
-          jambes3(pas); jambes2(pas);
+          // Gros plan : les deux escarpins se balancent au bout des pieds
+          const pend = d => { const w = (t - T.balance) * 5.4 + d; return { G: ['sol', 'sol', 0], D: ['leve', 'tendue', 0.2 + 0.13 * Math.sin(w)], croix: 1, glisse: doux(borne(t, [T.balance + 0.15 + d * 0.2, T.balance + 0.55 + d * 0.2])) * (0.85 + 0.25 * Math.sin(w * 1.5 + 1)) }; };
+          jambes3(pendus ? pend(0) : pas); jambes2(pendus ? pend(0.9) : pas);
         } else {
           // Signe entre complices : la fumeuse est venue sur la banquette, sa voisine lui pose la main près du genou
-          const signe = plan === 4;
+          const signe = plan === 4; F3.g.position.x = 0.4; F3.g.rotation.y = -0.12;
           F1.g.position.set(signe ? -0.14 : -1.9, 0, signe ? -1.62 : -0.3); F1.g.rotation.y = signe ? 0.1 : 1.05; F2.g.position.x = signe ? 0.38 : -0.37; F2.g.rotation.y = signe ? -0.05 : 0.12; F3.g.visible = !signe;
           jambes2({ G: ['sol', 'sol', 0], D: ['sol', 'sol', 0], croix: 0, vers: signe ? v3(-0.01, 0.675, -1.27) : null, pose: signe ? e(0.4, 1.1) : 0 });
           if (plan === 2) jambes3({ G: ['sol', 'sol', 0], D: ['croise', 'leve', 0.17 + 0.17 * Math.sin(u * 7.2 - 1.2)], croix: 1, glisse: e(0.7, 1.1) * (1 - e(2.7, 3)) * (0.85 + 0.15 * Math.sin(u * 14.4)) });
@@ -1618,7 +1622,7 @@
       [36, 42, 48, 51].forEach(n => note(T.sadique + 0.1, 1.6, n, 0.3, piano)); note(T.sadique + 0.6, 0.5, 96, 0.14, colle, { type: 'sine' });
       // Nylon qu'on lisse, bouchon de champagne et bulles
       souffle(T.jambes + 1.5, 0.3, 0.12, aigu); souffle(T.jambes + 2.3, 1.2, 0.14, aigu); souffle(T.jambes + 4, 0.4, 0.1, aigu);
-      for (const k of [0.3, 1.2, 1.35, 2.3]) souffle(T.jeu2 + k, 0.35, 0.14, aigu); for (const d of [T.jeu1 + 3, T.jeu2 + 1.62]) { note(d, 0.06, 84, 0.3, medium, { type: 'square' }); }
+      for (const k of [0.3, 4.6, 4.75, 5.7]) souffle(T.jeu2 + k, 0.35, 0.14, aigu); for (const d of [T.jeu1 + 3, T.jeu3 + 0.47]) { note(d, 0.06, 84, 0.3, medium, { type: 'square' }); }
       note(T.champagne + 0.35, 0.12, 60, 0.9, medium, { type: 'sine', vers2: 78 }); souffle(T.champagne + 0.42, 0.9, 0.3, aigu); for (let k = 0; k < 9; k++) note(T.champagne + 0.6 + k * 0.1, 0.05, 88 + (k * 5) % 9, 0.12, medium, { type: 'sine' });
       for (let k = 0; k < 6; k++) note(T.ote[0] + 0.25 + k * 0.09, 0.07, 72 + (k % 2 ? 5 : 0) - k, 0.25 - k * 0.035, medium, { type: 'triangle' });
       for (let k = 0; k < 40; k++) note(mix(...T.zip, k / 40), 0.03, 76 + k * 0.5, 0.4, medium, { type: 'square' });
@@ -1633,6 +1637,7 @@
       note(T.signe + 1.75, 0.5, 91, 0.16, colle, { type: 'sine' });
       note(T.tire + 0.55, 1.9, 45, 0.25, medium, { type: 'sawtooth', monte: 0.3, vers2: 62 }); boulons.forEach((b, i) => { note(b.t0, 0.25, 84 + (i * 5) % 12, 0.3, colle, { type: 'square' }); note(b.t0 + 0.02, 0.15, 60, 0.25, medium, { type: 'sine', vers2: 84 }); });
       souffle(T.tire + 2.6, 0.08, 0.9, medium); note(T.tire + 2.6, 0.7, 48, 0.8, medium, { type: 'triangle', vers2: 67 });
+      for (let k = 0; k < 5; k++) note(T.balance + 0.5 + k * 0.58, 0.09, k % 2 ? 79 : 84, 0.22, medium, { type: 'triangle' });
       souffle(T.col + 0.7, 0.3, 0.12, aigu); note(T.col + 1.12, 0.05, 91, 0.35, medium, { type: 'square' });
       souffle(T.craque, 1.7, 0.35, aigu);
       note(T.cri + 1.7, 0.9, 57, 0.6, medium, { type: 'sawtooth', monte: 0.02, vers2: 45 }); note(T.cri + 1.7, 0.9, 50, 0.9, colle, { type: 'sine', vers2: 28 });
