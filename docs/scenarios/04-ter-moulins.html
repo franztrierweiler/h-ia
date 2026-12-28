@@ -182,7 +182,7 @@
       const m = new THREE.Mesh(b, new THREE.MeshBasicMaterial({ color: couleur, side: THREE.DoubleSide }));
       m.position.z = 0.03;
       g.add(m);
-      const f = new Fil(), l = large / 2 + pas * 3, h = pas * 6.5;
+      const f = new Fil(), l = large / 2 + pas * 3, h = pas * 7.5;
       boite(f, [-l, l], [-h, h], [-0.12, 0], 1);
       f.dans(g, trait);
       parent.add(g);
@@ -972,6 +972,8 @@
         sixtine.position.set(mix(3, 1.95, u) - 0.9 * monte, mix(0, SOL, doux(borne(t, [23.6, 23.9]))), mix(6.6, 3.95, u));
         sixtine.rotation.y = mix(0.38, Math.PI / 2, doux(borne(t, [23.2, 23.7])));
         sixtine.marche((t - 22) * CADENCE, 1);
+        regard.set(0, 1.47, 3.9);
+        poseGens(t);
         sixtine.tete.rotation.set(0, 0, 0);
         const recul = camera.aspect < 1 ? 4 : 0; // écran étroit : la girouette et Sixtine tiennent ensemble
         plan(v3(3.1, 1.15, 13.2 + recul), v3(2.8, 1.35, 11.2 + recul), 22, 24.5, v3(0.9, 1.25, 6), t);
@@ -1009,7 +1011,7 @@
         profondeur(GENS, pres ? 0.6 : 0.8, pres ? 1.6 : 5.5, 1); profondeur([FER_DECOR], 0.6, pres ? 3 : 7, pres ? 0.35 : 0.5); profondeur([FER_TRAIN], 0.6, 8, 0.5);
       }
 
-      if (!enWagon) for (const p of PASSAGERS) p.g.visible = true;
+      if (!enWagon) { ecransTer[1].visible = true; for (const p of PASSAGERS) p.g.visible = true; }
       if (enFenetre || enFuite) {
         const s = t < 37.1 ? 0 : 0.95 * (t - 37.1) ** 2;
         ter.position.z = -s;
@@ -1021,7 +1023,7 @@
         poseGens(t);
         if (enFenetre) {
           const k = doux(borne(t, [36, 37.2]));
-          plan(v3(5.6, 1.45, 3.4), v3(4.6, 1.45, 0.2 - s * 0.93), 36, 37.2, v3(0, 1.25, mix(3, 0, k) - s * 0.93), t);
+          plan(v3(5.6, 1.45, 3.4), v3(4.6, 1.45, 0.2 - s * 0.4), 36, 37.2, v3(0, 1.25, mix(3, 0, k) - s * 0.4), t);
           if (t > 36.75 && t < 37.3) secoue(t, 0.012);
           const d = camera.position.distanceTo(sixtine.position);
           profondeur(PILOTE, d - 0.5, d + 0.3, 1.2); profondeur(GENS, 2.4, 6.5, 1); profondeur([FER_TRAIN], 2.5, 9, 0.75); profondeur([FER_DECOR], 2, 14, 0.6);
