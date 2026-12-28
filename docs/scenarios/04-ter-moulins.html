@@ -141,8 +141,8 @@
 
     // ---------- Outils de décor ----------
     const FER_DECOR = matiere(0.12), FER_TRAIN = matiere(0.22), FER_SIXTINE = matiere(0.2), FER_CHEVEUX = matiere(0.3, '#6e4a3a'), FER_COMBI = matiere(0.3, '#ff8a2b'), FER_VISIERE = matiere(0.5, '#ffc44d'),
-      FER_GENS = matiere(0.3), FER_PHARE = matiere(1, '#ffe9b0'), FER_LIVREE = matiere(0.4, '#ff3f6c'), FER_ECRAN = matiere(1, '#8fd0ff');
-    const TRAIN = [FER_TRAIN, FER_LIVREE], GENS = [FER_GENS, FER_ECRAN], PILOTE = [FER_SIXTINE, FER_CHEVEUX, FER_COMBI, FER_VISIERE];
+      FER_GENS = matiere(0.3), FER_PHARE = matiere(1, '#ffe9b0'), FER_LIVREE = matiere(0.4, '#ff3f6c'), FER_BLEU = matiere(0.4, '#4f9bff'), FER_ECRAN = matiere(1, '#8fd0ff');
+    const TRAIN = [FER_TRAIN, FER_LIVREE, FER_BLEU], GENS = [FER_GENS, FER_ECRAN], PILOTE = [FER_SIXTINE, FER_CHEVEUX, FER_COMBI, FER_VISIERE];
     const teintes = new Map();
     const tissu = couleur => { if (!teintes.has(couleur)) { const m = matiere(0.4, couleur); teintes.set(couleur, m); GENS.push(m); } return teintes.get(couleur); };
     const miroir = f => [-1, 1].forEach(f);
@@ -230,6 +230,7 @@
     };
     const CARMILLON = ['#ff3b4e', '#e0218a', '#8b2fd0'];
     const LOGO_SNCF = marquage('SNCF', { fond: CARMILLON }), LOGO_TGV = marquage('TGV', { fond: ['#dfe6ee'], stries: true }), PLAQUE_ALSTHOM = marquage('ALSTHOM', { fond: ['#ffffff'], trait: null, police: '900', plaque: true }),
+      LOGO_TER = marquage('TER', { fond: ['#7fc0ff', '#ffffff'] }), NUMERO_TER = marquage('X 73512', { fond: ['#ffffff'], trait: null, police: '700' }),
       NUMERO = marquage('384 012', { fond: ['#ffffff'], trait: null, police: '700' }), CLASSE = [1, 2].map(n => marquage(String(n), { fond: ['#ffffff'], trait: null, police: '900' }));
 
     // Halo lumineux et bouffées de vapeur
@@ -821,23 +822,91 @@
         for (const c of [-5.6, 5.6]) for (const e of [-0.8, 0.8]) for (const r of [0.36, 0.12]) f.ligne(cercle(18, a => v3(s * 1.05, -0.56 + Math.sin(a) * r, c + e + Math.cos(a) * r)), 0.7, true);
       });
       f.nappe([[v3(-X, -0.75, -5), v3(-X, -0.75, 5)], [v3(X, -0.75, -5), v3(X, -0.75, 5)]]);
-      // Deux cabines arrondies
+      // ---- Deux cabines : tranches horizontales à coins arrondis, pare-brise incliné ----
+      // [y, demi-largeur, avancée du nez]
+      const TRANCHES = [[-0.75, 1.42, 7.8], [-0.55, 1.48, 7.95], [-0.2, 1.5, 8.04], [0.2, 1.5, 8.05], [0.55, 1.5, 8.02], [0.8, 1.5, 7.96], [1.1, 1.5, 7.82], [1.5, 1.5, 7.6], [1.9, 1.5, 7.34], [2.25, 1.5, 7.08], [2.5, 1.42, 6.8], [2.72, 1.15, 6.4], [2.82, 0.7, 5.9], [2.85, 0.2, 5.4]];
+      const COIN = 0.36, tranche = y => { let i = 1; while (i < TRANCHES.length - 1 && TRANCHES[i][0] < y) i++; const [a, b] = [TRANCHES[i - 1], TRANCHES[i]], k = borne(y, [a[0], b[0]]); return [mix(a[1], b[1], k), mix(a[2], b[2], k)]; };
+      // Point de la face avant à l'abscisse x, ou du flanc à la profondeur z
+      const face = (x, y, e = 0.015) => { const [l, n] = tranche(y), c = Math.min(1, Math.abs(x) / l) ** (1 / COIN); return v3(x, y, 5 + (n - 5) * Math.sqrt(1 - c * c) ** COIN + e); };
+      const joue = (s, z, y, e = 0.015) => { const [l, n] = tranche(y), c = Math.min(1, Math.max(0, (z - 5) / (n - 5))) ** (1 / COIN); return v3(s * (l * Math.sqrt(1 - c * c) ** COIN + e), y, z); };
+      const bleu = new Fil();
       miroir(d => {
-        // [z, demi-largeur, haut, bas]
-        const CAB = [[5, 1.5, 2.85, -0.75], [6.3, 1.5, 2.85, -0.75], [7, 1.44, 2.78, -0.75], [7.5, 1.32, 2.6, -0.72], [7.85, 1.12, 2.3, -0.66], [8, 0.9, 1.9, -0.55]], n = 32;
-        const a = CAB.map(([z, l, h, b]) => cercle(n, k => { const c = Math.cos(k), s = Math.sin(k), p = 0.42; return v3(Math.sign(c) * Math.abs(c) ** p * l, (h + b) / 2 + Math.sign(s) * Math.abs(s) ** p * (h - b) / 2, d * z); }));
-        f.volume(a);
-        a.forEach((c, i) => { if (i) f.ligne(c, i > 4 ? 1 : 0.4, true); });
-        for (let j = 0; j < n; j += 2) f.ligne(a.map(c => c[j]), 0.4);
-        const z = d * 8.03, plat = (p, e) => rect(f, p.map(([x, y]) => [x, y, z + d * 0.01]), e);
-        for (const e of [0, 0.05]) plat([[-0.84 + e, 0.72 + e], [0.84 - e, 0.72 + e], [0.76 - e, 1.42 - e], [-0.76 + e, 1.42 - e]], 1);
-        f.ligne([v3(-0.3, 0.76, z), v3(0.15, 1.2, z)], 0.9).ligne([v3(0.5, 0.76, z), v3(0.62, 1.2, z)], 0.9);
-        for (const x of [-0.5, 0.5]) for (const r of [0.14, 0.09]) f.ligne(cercle(16, k => v3(x + Math.cos(k) * r, 0.3 + Math.sin(k) * r, z)), 1, true);
-        boite(f, [-0.17, 0.17], [-0.62, -0.42], d > 0 ? [8, 8.35] : [-8.35, -8], 1);
-        for (const x of [-0.5, 0.5]) { const h = halo(terExterieur, d > 0 ? '#ff3b30' : '#fff0c8', 0.9); h.position.set(x, 0.3, d * 8.12); lumieresTer.push(h); }
-        const p = panneau('MOULINS', 0.031, '#ffb52e', terExterieur);
-        p.position.set(0, 1.68, d * 8.12); if (d < 0) p.rotation.y = Math.PI;
+        const tourne = q => v3(q.x * d, q.y, q.z * d), n = 28;
+        const contour = (y, e = 0) => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * i / n, [l, z] = tranche(y), c = Math.cos(a); return tourne(v3(Math.sign(c) * Math.abs(c) ** COIN * (l + e), y, 5 + (z - 5 + e) * Math.sin(a) ** COIN)); });
+        const etages = TRANCHES.map(([y]) => contour(y));
+        f.volume(etages);
+        // Maillage discret, absent du pare-brise
+        const vitre = q => q.y > 0.82 && q.y < 2.42 && Math.abs(q.x) < 1.4 && Math.abs(q.z) > 6.6;
+        etages.forEach((c, i) => c.forEach((q, j) => { if (j && !(vitre(q) || vitre(c[j - 1]))) f.ligne([c[j - 1], q], i === 0 ? 1 : 0.4); }));
+        for (let j = 2; j < n; j += 2) etages.forEach((c, i) => { if (i && !(vitre(c[j]) || vitre(etages[i - 1][j])) && c[j].y < 9 && !(Math.abs(c[j].x) < 1.3 && c[j].y < 0.9)) f.ligne([etages[i - 1][j], c[j]], 0.35); });
+        // Tracé sur la face avant, chaque côté étant subdivisé pour suivre le galbe
+        const trace = (pts, eclat = 1, ferme = true, g = f, e = 0.015) => {
+          const q = [];
+          pts.forEach(([x, y], i) => { const [X, Y] = pts[(i + 1) % pts.length]; if (i < pts.length - 1 || ferme) for (let k = 0; k < 8; k++) q.push(tourne(face(mix(x, X, k / 8), mix(y, Y, k / 8), e))); else q.push(tourne(face(x, y, e))); });
+          g.ligne(q, eclat, ferme);
+        };
+        const rond = (x, y, r, eclat = 1, m = 20) => f.ligne(cercle(m, a => tourne(face(x + Math.cos(a) * r, y + Math.sin(a) * r, 0.03))), eclat, true);
+
+        // Pare-brise panoramique, joint double, reflets, pupitre et siège derrière la vitre
+        const vitrage = q => [[-1.18, 0.9], [1.18, 0.9], [1.3, 1.02], [1.3, 1.78], [1.16, 1.93], [-1.16, 1.93], [-1.3, 1.78], [-1.3, 1.02]].map(([x, y]) => [x * q, 1.415 + (y - 1.415) * (q < 1 ? 0.88 : 1)]);
+        trace(vitrage(1), 1.3); trace(vitrage(0.955), 0.7);
+        for (const x of [-0.95, -0.82, 0.62]) trace([[x, 1.12], [x + 0.36, 1.78]], 0.35, false);
+        trace([[-1.05, 1.0], [-0.95, 1.14], [-0.2, 1.14], [-0.1, 1.06], [0.95, 1.06], [1.05, 1.0]], 0.45, false);
+        trace([[-0.72, 1.16], [-0.76, 1.5], [-0.7, 1.55], [-0.42, 1.55], [-0.36, 1.5], [-0.4, 1.16]], 0.4, false); trace([[-0.66, 1.57], [-0.66, 1.7], [-0.46, 1.7], [-0.46, 1.57]], 0.4);
+        // Essuie-glaces : bras double et balai
+        for (const [x, y] of [[-0.62, 0.42], [0.2, 0.42]]) {
+          for (const e of [0, 0.03]) trace([[x + e, 0.86], [x + y * 0.75 + e, 1.42]], 1.1, false, f, 0.04);
+          trace([[x + y * 0.75 - 0.16, 1.08], [x + y * 0.75 + 0.16, 1.7]], 1.3, false, f, 0.045); rond(x + 0.015, 0.86, 0.035, 1, 10);
+        }
+
+        // Blocs optiques : boîtier effilé, deux projecteurs, rampe de diodes ; troisième feu au sommet
+        miroir(s => {
+          trace([[0.7, 0.36], [1.22, 0.32], [1.36, 0.42], [1.38, 0.66], [1.2, 0.68], [0.78, 0.54]].map(([x, y]) => [s * x, y]), 1.2);
+          trace([[0.75, 0.39], [1.2, 0.355], [1.32, 0.44], [1.335, 0.63], [1.2, 0.645], [0.81, 0.52]].map(([x, y]) => [s * x, y]), 0.5);
+          for (const [x, y, g] of [[1.16, 0.5, 0.115], [0.9, 0.455, 0.075]]) for (const q of [1, 0.72, 0.3]) rond(s * x, y, g * q, q === 1 ? 1.3 : 0.9);
+          for (let i = 0; i < 6; i++) trace([[0.76 + i * 0.075, 0.27], [0.81 + i * 0.075, 0.265]].map(([x, y]) => [s * x, y]), 1.2, false);
+          const h = halo(terExterieur, d > 0 ? '#ff3b30' : '#fff0c8', 0.9);
+          h.position.copy(tourne(face(s * 1.16, 0.5, 0.12)));
+          lumieresTer.push(h);
+          // Vitre latérale, rétroviseur, montoir et main courante
+          const cote = pts => f.ligne(pts.map(([z, y]) => tourne(joue(s, z, y))), 1, true);
+          cote([[5.75, 1.1], [6.75, 1.1], [6.6, 1.55], [6.35, 1.9], [5.75, 1.9]]); cote([[5.81, 1.16], [6.66, 1.16], [6.53, 1.53], [6.31, 1.84], [5.81, 1.84]]);
+          f.ligne([5.45, 5.45].map((z, i) => tourne(joue(s, z, i ? 1.7 : 0.4, 0.06))), 1);
+          const bras = [tourne(joue(s, 7.0, 1.95)), tourne(joue(s, 7.1, 1.95, 0.22))];
+          f.ligne(bras, 1);
+          boite(f, [bras[1].x - 0.05, bras[1].x + 0.05], [1.68, 1.98], [bras[1].z - 0.03, bras[1].z + 0.03], 1);
+          for (const y of [-0.62, -0.42]) trace([[0.95, y], [1.28, y]].map(([x, h]) => [s * x, h]), 1, false, f, 0.06);
+        });
+        rond(0, 2.6, 0.075, 1.2); rond(0, 2.6, 0.045, 0.8);
+
+        // Bandes de couleur, calandre, joints de carrosserie
+        for (const y of [0.74, 0.78, 0.82]) bleu.ligne(contour(y, 0.015), 1.2);
+        trace([[-1.3, 0.16], [-0.6, 0.2], [0.6, 0.2], [1.3, 0.16]], 0.8, false);
+        trace([[-0.62, 0.02], [0.62, 0.02], [0.55, -0.24], [-0.55, -0.24]], 1);
+        for (let i = 1; i < 5; i++) trace([[-0.58, 0.02 - i * 0.052], [0.58, 0.02 - i * 0.052]], 0.6, false);
+        f.ligne(contour(-0.3, 0.02), 0.9);
+
+        // Attelage automatique : tête, cône et tampon ; flexibles de frein ; chasse-obstacles
+        const Z = d * 8;
+        boite(f, [-0.2, 0.2], [-0.66, -0.36], [Z, Z + d * 0.34].sort((a, b) => a - b), 1);
+        for (const [x, g] of [[-0.09, 0.06], [0.09, 0.05], [0.09, 0.025]]) f.ligne(cercle(14, a => v3(x + Math.cos(a) * g, -0.5 + Math.sin(a) * g, Z + d * 0.35)), 1, true);
+        boite(f, [-0.13, 0.13], [-0.34, -0.28], [Z, Z + d * 0.26].sort((a, b) => a - b), 0.8);
+        for (const x of [-0.42, -0.34, 0.34, 0.42]) f.courbe([v3(x, -0.34, Z + d * 0.03), v3(x, -0.6, Z + d * 0.16), v3(x * 0.8, -0.68, Z + d * 0.1), v3(x * 0.62, -0.5, Z + d * 0.12)], 1);
+        const soc = [[-0.74, 1.3, 0.02], [-0.88, 1.2, 0.12]].map(([y, l, e]) => [-1, -0.5, 0, 0.5, 1].map(x => v3(x * l, y, d * (7.72 + e + 0.12 * (1 - x * x)))));
+        f.nappe(soc); for (const l of soc) f.ligne(l, 1); soc[0].forEach((q, i) => f.ligne([q, soc[1][i]], 0.8));
+
+        // Marquages et girouette
+        const ecrit = (m, x, y, h) => colle(terExterieur, m, (u, v) => tourne(face(x + (u - 0.5) * h * m.ratio, y + v * h, 0.03)));
+        ecrit(LOGO_TER, 0, 0.44, 0.22); ecrit(LOGO_SNCF, 0, 0.27, 0.11); ecrit(NUMERO_TER, 0, 0.09, 0.07);
+        const p = panneau('MOULINS', 0.026, '#ffb52e', terExterieur);
+        p.rotation.order = 'YXZ'; p.rotation.set(-0.5, d < 0 ? Math.PI : 0, 0); p.position.copy(tourne(face(0, 2.19, 0.1)));
+        // Toit : avertisseurs et antenne
+        for (const x of [-0.35, -0.22]) boite(f, [x - 0.04, x + 0.04], [2.86, 2.93], [d * 5.9, d * 6.25].sort((a, b) => a - b), 0.9);
+        f.ligne([v3(0.35, 2.83, d * 5.7), v3(0.35, 3.12, d * 5.6)], 1);
       });
+      // Les bandes de couleur courent sur les flancs, sauf aux portes
+      miroir(s => { for (const y of [0.74, 0.78, 0.82]) { let z = -5; for (const [a, b] of [...(s > 0 ? PORTES : []), [5, 5]]) { bleu.ligne([v3(s * 1.515, y, z), v3(s * 1.515, y, a)], 1.2); z = b; } } });
+      bleu.dans(terExterieur, FER_BLEU);
       f.dans(terExterieur, FER_TRAIN);
       const lateral = panneau('MOULINS', 0.026, '#ffb52e', terExterieur);
       lateral.position.set(1.62, 2.42, 2.55); lateral.rotation.y = Math.PI / 2;
