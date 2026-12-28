@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snow-Wars - la guerre des places assises</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Bahnschrift, "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif; font-weight: 300; }
+    #scene { position: fixed; inset: 0; margin: auto; display: block; }
+    #led { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #accueil { position: fixed; inset: 0; display: grid; place-items: center; }
+    #accueil[hidden], #rejouer[hidden] { display: none; }
+    button { font: inherit; color: #fff; background: #000; border: 1px solid #fff; cursor: pointer; }
+    button:hover { background: #2a2a2a; }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
+    #demarrer { margin-top: 45vh; padding: .7em 1.2em; font-size: clamp(1.1rem, 4vw, 2rem); letter-spacing: .08em; }
+    #rejouer { position: fixed; right: 1rem; bottom: 1rem; padding: .5rem 1rem; font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <canvas id="scene" role="img" aria-label="Sixtine, en pilote de X-wing, prend un TER bondé pour Moulins, en fil de fer"></canvas>
+  <canvas id="led" aria-hidden="true"></canvas>
+  <button id="rejouer" type="button" hidden>Rejouer</button>
+  <div id="accueil"><button id="demarrer" type="button">Embarquement immédiat</button></div>
+
+  <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js" } }</script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    // Repères de temps, en secondes.
+    // tgv : le TGV arrive de face ; descente : Sixtine sort ; ter : elle monte ; couloir : intérieur du wagon ;
+    // depart : portes et secousse ; fuite : le TER file vers l'horizon ; titre et sousTitre : textes de fin
+    const T = { tgv: [0, 12], generique: [2.6, 5.2, 7.2], descente: [12, 22], nom: [17.9, 21.6], ter: [22, 36], couloir: 24.5, depart: [36, 45], fuite: 39.3, titre: 40.5, sousTitre: 42, fin: 45 };
+
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const mix = (a, b, k) => a + (b - a) * k;
+    const borne = (t, [a, b]) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+    const doux = k => k * k * (3 - 2 * k);
+    // Hasard reproductible : la même image pour le même instant.
+    let graine = 7;
+    const hasard = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+
+    const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('scene'), antialias: true });
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#000');
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1200);
+
+    // Fil de fer à faces cachées : des volumes noirs masquent les traits situés derrière eux.
+    const CACHE = new THREE.MeshBasicMaterial({ color: '#000', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
+    // Les traits s'assombrissent avec la distance,
+    // sur l'épaisseur de chaque objet (pres → loin), pour distinguer l'avant de l'arrière.
+    const matiere = (fond, teinte = '#fff') => new THREE.ShaderMaterial({
+      uniforms: { pres: { value: 0 }, loin: { value: 1 }, fond: { value: fond }, force: { value: 1 }, teinte: { value: new THREE.Color().setStyle(teinte, THREE.LinearSRGBColorSpace) } },
+      vertexShader: `attribute float eclat; varying float e, d;
+        void main() { vec4 p = modelViewMatrix * vec4(position, 1.); e = eclat; d = -p.z; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform float pres, loin, fond, force; uniform vec3 teinte; varying float e, d;
+        void main() { gl_FragColor = vec4(teinte * pow(e * force * mix(1., fond, smoothstep(pres, loin, d)), 0.62), 1.); }`
+    });
+    const regle = (m, distance, rayon, force = 1) => { m.uniforms.pres.value = distance - rayon; m.uniforms.loin.value = distance + rayon; m.uniforms.force.value = force; };
+    class Fil {
+      p = []; c = []; f = [];
+      ligne(points, eclat = 1, ferme = false) {
+        const n = points.length;
+        for (let i = 0; i < n - (ferme ? 0 : 1); i++) {
+          for (const q of [points[i], points[(i + 1) % n]]) {
+            this.p.push(q.x, q.y, q.z);
+            this.c.push(eclat);
+          }
+        }
+        return this;
+      }
+      courbe(points, eclat = 1, n = 14) { return this.ligne(new THREE.CatmullRomCurve3(points).getPoints(n), eclat); }
+      triangle(a, b, c) { for (const q of [a, b, c]) this.f.push(q.x, q.y, q.z); }
+      // Nappe entre lignes voisines, de même nombre de points
+      nappe(lignes, ferme = false, sauf = -1) {
+        for (let i = 1; i < lignes.length; i++) {
+          const a = lignes[i - 1], b = lignes[i], n = a.length;
+          for (let j = 0; j < n - (ferme ? 0 : 1); j++) {
+            if (j === sauf) continue;
+            const k = (j + 1) % n;
+            this.triangle(a[j], a[k], b[j]);
+            this.triangle(b[j], a[k], b[k]);
+          }
+        }
+        return this;
+      }
+      // Volume fermé : nappe entre sections convexes, plus les deux bouts
+      volume(sections) {
+        this.nappe(sections, true);
+        for (const c of [sections[0], sections.at(-1)]) for (let j = 2; j < c.length; j++) this.triangle(c[0], c[j - 1], c[j]);
+        return this;
+      }
+      dans(parent, matiere) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+        g.setAttribute('eclat', new THREE.Float32BufferAttribute(this.c, 1));
+        const l = new THREE.LineSegments(g, matiere);
+        l.frustumCulled = false;
+        parent.add(l);
+        if (this.f.length) {
+          const faces = new THREE.BufferGeometry();
+          faces.setAttribute('position', new THREE.Float32BufferAttribute(this.f, 3));
+          const m = new THREE.Mesh(faces, CACHE);
+          m.frustumCulled = false;
+          l.add(m);
+        }
+        return l;
+      }
+    }
+    // Objet déformable : `fabrique(k)` rend un Fil de même structure pour tout k
+    const souple = (fabrique, parent, matiere) => {
+      const l = fabrique(0).dans(parent, matiere);
+      let actuel = 0;
+      return { l, pose(k) {
+        if (k === actuel) return;
+        actuel = k;
+        const f = fabrique(k), a = l.geometry.attributes.position;
+        a.array.set(f.p); a.needsUpdate = true;
+        if (l.children[0]) { const b = l.children[0].geometry.attributes.position; b.array.set(f.f); b.needsUpdate = true; }
+      } };
+    };
+    const cercle = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * Math.PI * 2));
+
+    // Montagnes : éclat constant
+    const FER_PLEIN = matiere(1);
+
+    // Afficheur LED classique : capitales de 5 points sur 7, un seul point d'épaisseur (une ligne = 5 bits)
+    const POINTS_HAUT = 7, lettres = new Map(), GLYPHES = Object.fromEntries(`A 0E 11 11 1F 11 11 11|B 1E 11 11 1E 11 11 1E|C 0E 11 10 10 10 11 0E|D 1E 11 11 11 11 11 1E|E 1F 10 10 1E 10 10 1F|F 1F 10 10 1E 10 10 10|G 0E 11 10 17 11 11 0E|H 11 11 11 1F 11 11 11|I 04 04 04 04 04 04 04|J 01 01 01 01 01 11 0E|K 11 12 14 18 14 12 11|L 10 10 10 10 10 10 1F|M 11 1B 15 15 11 11 11|N 11 19 15 13 11 11 11|O 0E 11 11 11 11 11 0E|P 1E 11 11 1E 10 10 10|Q 0E 11 11 11 15 12 0D|R 1E 11 11 1E 14 12 11|S 0F 10 10 0E 01 01 1E|T 1F 04 04 04 04 04 04|U 11 11 11 11 11 11 0E|V 11 11 11 11 11 0A 04|W 11 11 11 15 15 1B 11|X 11 11 0A 04 0A 11 11|Y 11 11 0A 04 04 04 04|Z 1F 01 02 04 08 10 1F|0 0E 11 11 11 11 11 0E|1 04 0C 04 04 04 04 0E|2 0E 11 01 06 08 10 1F|3 1E 01 01 0E 01 01 1E|4 11 11 11 1F 01 01 01|5 1F 10 10 1E 01 01 1E|6 0E 10 10 1E 11 11 0E|7 1F 01 02 04 04 04 04|8 0E 11 11 0E 11 11 0E|9 0E 11 11 0F 01 01 0E|- 00 00 00 0E 00 00 00|' 04 04 00 00 00 00 00|, 00 00 00 00 00 04 08|? 0E 11 01 02 04 00 04|! 04 04 04 04 04 00 04|¿ 04 00 04 08 10 11 0E`.split('|').map(g => [g[0], g.slice(2).split(' ').map(h => parseInt(h, 16))]));
+    const enPoints = c => {
+      if (c.trim() === '') return { l: 3, points: [] };
+      if (lettres.has(c)) return lettres.get(c);
+      const [base, accent] = c.toUpperCase().normalize('NFD'), points = [];
+      (GLYPHES[base] ?? []).forEach((ligne, y) => { for (let x = 0; x < 5; x++) if (ligne >> (4 - x) & 1) points.push([x, y - POINTS_HAUT]); });
+      if (accent) points.push([2, -POINTS_HAUT - 2], [3, -POINTS_HAUT - 3]);
+      const x0 = Math.min(...points.map(q => q[0])), g = { l: Math.max(...points.map(q => q[0])) - x0 + 1, points: points.map(([x, y]) => [x - x0, y]) };
+      lettres.set(c, g);
+      return g;
+    };
+
+    // ---------- Outils de décor ----------
+    const FER_DECOR = matiere(0.12), FER_TRAIN = matiere(0.22), FER_SIXTINE = matiere(0.2), FER_CHEVEUX = matiere(0.3, '#6e4a3a'), FER_COMBI = matiere(0.3, '#ff8a2b'), FER_VISIERE = matiere(0.5, '#ffc44d'),
+      FER_GENS = matiere(0.3), FER_PHARE = matiere(1, '#ffe9b0'), FER_FEU = matiere(1, '#ff4b4b'), FER_ECRAN = matiere(1, '#8fd0ff');
+    const DECOR = [FER_DECOR, FER_TRAIN], GENS = [FER_GENS, FER_ECRAN], PILOTE = [FER_SIXTINE, FER_CHEVEUX, FER_COMBI, FER_VISIERE];
+    const teintes = new Map();
+    const tissu = couleur => { if (!teintes.has(couleur)) { const m = matiere(0.4, couleur); teintes.set(couleur, m); GENS.push(m); } return teintes.get(couleur); };
+    const miroir = f => [-1, 1].forEach(f);
+    const boite = (f, [x0, x1], [y0, y1], [z0, z1], eclat = 0.8) => {
+      const a = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], s = [z0, z1].map(z => a.map(([x, y]) => v3(x, y, z)));
+      f.volume(s);
+      for (const c of s) f.ligne(c, eclat, true);
+      s[0].forEach((q, i) => f.ligne([q, s[1][i]], eclat));
+    };
+    // Tube vertical : étapes [y, demi-largeur, demi-profondeur, décalage z]
+    const colonne = (f, etapes, n = 14, eclat = 0.6, long = 0.4, pas = 1) => {
+      const a = etapes.map(([y, l, p, z = 0]) => cercle(n, b => v3(Math.cos(b) * l, y, z + Math.sin(b) * p)));
+      f.volume(a);
+      a.forEach((c, i) => { f.ligne(c, etapes[i][4] ?? eclat, true); if (i && long) c.forEach((q, j) => { if (j % pas === 0) f.ligne([a[i - 1][j], q], long); }); });
+    };
+    // Tube le long d'un chemin ; `rayon(u)` de 0 à 1
+    const boyau = (f, chemin, rayon, etapes = 9, n = 10, eclat = 0.6, long = 0.4) => {
+      const c = new THREE.CatmullRomCurve3(chemin);
+      const tours = c.getPoints(etapes).map((o, i) => {
+        const t = c.getTangent(i / etapes), u = (Math.abs(t.x) > 0.8 ? v3(0, 1, 0) : v3(1, 0, 0)).cross(t).normalize(), w = t.clone().cross(u), r = rayon(i / etapes, i);
+        return cercle(n, a => o.clone().addScaledVector(u, Math.cos(a) * r).addScaledVector(w, Math.sin(a) * r));
+      });
+      f.volume(tours);
+      tours.forEach((a, i) => { f.ligne(a, eclat, true); if (i && long) a.forEach((q, j) => { if (j % 2 === 0) f.ligne([tours[i - 1][j], q], long); }); });
+    };
+    // Ligne parallèle à la voie, en tronçons : un seul trait de 300 m passe mal derrière la caméra
+    const rail = (f, x, y, eclat, z0 = -260, z1 = 40) => f.ligne(Array.from({ length: 61 }, (_, i) => v3(x, y, mix(z0, z1, i / 60))), eclat);
+    const rect = (f, p, eclat = 0.8) => f.ligne(p.map(q => v3(...q)), eclat, true);
+
+    // Texte en points lumineux dans le décor, lisible depuis +z
+    const panneau = (mot, pas, couleur, parent, trait = FER_TRAIN) => {
+      const g = new THREE.Group(), p = [];
+      let col = 0;
+      for (const c of mot) { const q = enPoints(c); for (const [x, y] of q.points) { const X = (col + x) * pas, Y = -(y + 3.5) * pas, e = pas * 0.38; p.push(X - e, Y - e, 0, X + e, Y - e, 0, X + e, Y + e, 0, X - e, Y - e, 0, X + e, Y + e, 0, X - e, Y + e, 0); } col += q.l + 1; }
+      const large = (col - 2) * pas;
+      for (let i = 0; i < p.length; i += 3) p[i] -= large / 2;
+      const b = new THREE.BufferGeometry();
+      b.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      const m = new THREE.Mesh(b, new THREE.MeshBasicMaterial({ color: couleur, side: THREE.DoubleSide }));
+      m.position.z = 0.03;
+      g.add(m);
+      const f = new Fil(), l = large / 2 + pas * 3, h = pas * 6.5;
+      boite(f, [-l, l], [-h, h], [-0.12, 0], 1);
+      f.dans(g, trait);
+      parent.add(g);
+      return g;
+    };
+
+    // Halo lumineux et bouffées de vapeur
+    const flou = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const x = c.getContext('2d'), d = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(0.18, 'rgba(255,255,255,.45)'); d.addColorStop(0.5, 'rgba(255,255,255,.1)'); d.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = d; x.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    })();
+    const halo = (parent, couleur, taille) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flou, color: couleur, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      s.scale.setScalar(taille);
+      parent.add(s);
+      return s;
+    };
+    const BOUFFEES = Array.from({ length: 26 }, () => ({ s: halo(scene, '#c8d4e0', 1), a: hasard(), b: hasard(), c: hasard() }));
+    // Vapeur entre `debut` et `fin`, poussée de `o` vers `sens`
+    const vapeur = (t, debut, fin, o, sens, ecart) => {
+      const u = t - debut;
+      BOUFFEES.forEach(({ s, a, b, c }) => {
+        const v = u - a * 0.7, k = v / 2.2;
+        s.visible = t >= debut && t < fin && v > 0 && k < 1;
+        if (!s.visible) return;
+        s.position.copy(o).addScaledVector(sens, (0.3 + b) * 1.6 * Math.sqrt(k)).add(v3((c - 0.5) * ecart.x, k * 0.8 + (b - 0.5) * ecart.y, (a - 0.5) * ecart.z));
+        s.scale.setScalar(0.4 + 1.8 * k);
+        s.material.opacity = 0.3 * (1 - k) * Math.min(1, v * 6);
+      });
+    };
+
+    // ---------- Neige : flocons, puis traits d'hyperespace ----------
+    const BOITE = v3(26, 13, 44), FLOCONS = Array.from({ length: 2000 }, () => [hasard(), hasard(), hasard(), 0.7 + hasard() * 0.7, hasard() * 6.28]);
+    const neige = { dedans: false };
+    {
+      const g = new THREE.BufferGeometry(), h = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(FLOCONS.length * 3), 3));
+      h.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(FLOCONS.length * 6), 3));
+      neige.grains = new THREE.Points(g, new THREE.PointsMaterial({ color: '#dfe8f2', size: 0.2, map: flou, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      neige.traits = new THREE.LineSegments(h, new THREE.LineBasicMaterial({ color: '#cfe2ff' }));
+      for (const o of [neige.grains, neige.traits]) { o.frustumCulled = false; scene.add(o); }
+      const reste = (a, n) => ((a % n) + n) % n;
+      neige.pose = (t, etirement, avance = 0) => {
+        const a = g.attributes.position, b = h.attributes.position, c = camera.position;
+        FLOCONS.forEach(([x, y, z, v, f], i) => {
+          // Boîte centrée sur la caméra : le flocon qui en sort rentre de l'autre côté
+          let X = c.x + reste(x * BOITE.x + 0.35 * Math.sin(t * 0.9 + f) + 0.25 * t - c.x, BOITE.x) - BOITE.x / 2;
+          const Y = c.y + reste(y * BOITE.y - v * t * 1.1 - c.y, BOITE.y) - BOITE.y / 2, Z = c.z + reste(z * BOITE.z + avance - c.z, BOITE.z) - BOITE.z / 2;
+          if (neige.dedans && Math.abs(X) < 1.7) X = 1e4; // pas de neige dans le wagon
+          a.setXYZ(i, X, Y, Z);
+          b.setXYZ(i * 2, X, Y, Z); b.setXYZ(i * 2 + 1, X, Y, Z - etirement * (4 + v * 9));
+        });
+        a.needsUpdate = b.needsUpdate = true;
+        neige.traits.visible = etirement > 0;
+      };
+    }
+
+    // ---------- Gare de Chambéry : quai au niveau 0, rails à -0,9 ; la voie suit z ----------
+    const RAIL = -0.9, gare = new THREE.Group();
+    scene.add(gare);
+    {
+      const f = new Fil();
+      miroir(s => {
+        const bord = [[1.78, RAIL - 0.1], [1.78, 0], [9, 0]].map(([x, y]) => [v3(s * x, y, -260), v3(s * x, y, 40)]);
+        f.nappe(bord);
+        for (const x of [1.78, 1.95, 2.45]) rail(f, s * x, 0.005, x < 1.8 ? 1.3 : 0.55);
+        for (let z = -60; z < 30; z += 2) f.ligne([v3(s * 2.45, 0.005, z), v3(s * 9, 0.005, z)], 0.22);
+        for (const x of [0.72, 0.79]) rail(f, s * x, RAIL, 1.3);
+        // Lampadaires et leurs lumières
+        for (let z = -66; z < 20; z += 12) {
+          const m = new Fil();
+          boite(m, [s * 5.2 - 0.06, s * 5.2 + 0.06], [0, 3.7], [z - 0.06, z + 0.06], 0.7);
+          boite(m, [Math.min(s * 4.3, s * 5.2), Math.max(s * 4.3, s * 5.2)], [3.7, 3.8], [z - 0.12, z + 0.12], 0.9);
+          m.dans(gare, FER_DECOR);
+          halo(gare, '#ffd9a0', 1.6).position.set(s * 4.5, 3.62, z);
+        }
+        // Bancs
+        for (const z of [-20, -9]) { boite(f, [Math.min(s * 5.7, s * 6.2), Math.max(s * 5.7, s * 6.2)], [0.4, 0.47], [z - 0.9, z + 0.9], 0.6); for (const e of [-0.7, 0.7]) boite(f, [Math.min(s * 5.8, s * 6.1), Math.max(s * 5.8, s * 6.1)], [0, 0.4], [z + e - 0.05, z + e + 0.05], 0.5); }
+      });
+      f.nappe([[v3(-1.78, RAIL - 0.1, -260), v3(-1.78, RAIL - 0.1, 40)], [v3(1.78, RAIL - 0.1, -260), v3(1.78, RAIL - 0.1, 40)]]);
+      for (let z = -90; z < 30; z += 0.65) f.ligne([v3(-1.25, RAIL - 0.08, z), v3(1.25, RAIL - 0.08, z)], 0.35);
+      // Caténaire
+      for (let z = -165; z < 40; z += 30) {
+        boite(f, [-3.1, -2.95], [0, 5.6], [z - 0.08, z + 0.08], 0.6);
+        f.ligne([v3(-3, 5.3, z), v3(0.2, 5.3, z)], 0.7).ligne([v3(-3, 4.6, z), v3(0, 5.3, z)], 0.6);
+        f.ligne(Array.from({ length: 13 }, (_, i) => v3(0, 5.3 - 0.6 * Math.sin(i / 12 * Math.PI), z + i * 2.5)), 0.5);
+      }
+      rail(f, 0, 4.5, 0.6);
+      f.dans(gare, FER_DECOR);
+      // Montagnes autour de la ville
+      const m = new Fil();
+      for (const [z, h, n, e] of [[-420, 95, 26, 0.75], [-340, 48, 30, 0.45]]) {
+        const crete = Array.from({ length: n + 1 }, (_, i) => v3(mix(-420, 420, i / n), h * (0.45 + 0.55 * hasard()) * (0.55 + 0.45 * Math.min(1, Math.abs(i / n - 0.5) * 4)), z));
+        const pied = crete.map(q => v3(q.x, -8, z));
+        m.nappe([crete, pied]).ligne(crete, e);
+        crete.forEach((q, i) => { if (i && i < n) for (const d of [-0.5, 0.35]) m.ligne([q, v3(q.x + d * 26, q.y * 0.55, z + 0.5)], e * 0.5); });
+      }
+      m.dans(gare, FER_PLEIN);
+      // Panneau de la gare et horloge
+      const p = panneau('CHAMBÉRY', 0.055, '#ffffff', gare, FER_DECOR);
+      p.position.set(3.5, 2.75, -12);
+      const h = new Fil();
+      for (const x of [2.4, 4.6]) boite(h, [x - 0.04, x + 0.04], [0, 2.4], [-12.1, -12.02], 0.7);
+      const cadran = [0, 0.18].map(z => cercle(28, a => v3(-3.6 + Math.cos(a) * 0.5, 2.9 + Math.sin(a) * 0.5, -8 + z)));
+      h.volume(cadran);
+      for (const c of cadran) h.ligne(c, 1, true);
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; h.ligne([0.4, 0.46].map(r => v3(-3.6 + Math.cos(a) * r, 2.9 + Math.sin(a) * r, -7.81)), 1); }
+      h.ligne([v3(-3.6, 2.9, -7.81), v3(-3.42, 3.07, -7.81)], 1).ligne([v3(-3.6, 2.9, -7.81), v3(-3.6, 3.27, -7.81)], 1).ligne([v3(-3.6, 3.4, -7.9), v3(-3.6, 4.2, -7.9)], 0.7);
+      h.dans(gare, FER_DECOR);
+    }
+
+    // ---------- TGV : nez vers +z, pointe à z = 0 ----------
+    const tgv = new THREE.Group(), phares = [];
+    scene.add(tgv);
+    {
+      // [z, demi-largeur, haut, bas]
+      const NEZ = [[0, 0.3, -0.2, -0.46], [-0.12, 0.6, 0, -0.6], [-0.45, 0.92, 0.3, -0.72], [-1, 1.16, 0.68, -0.76], [-1.5, 1.28, 1.08, -0.78], [-2, 1.36, 1.62, -0.78], [-2.6, 1.42, 2.3, -0.78], [-3.3, 1.45, 2.78, -0.78], [-4.4, 1.47, 3.04, -0.78], [-7.5, 1.47, 3.1, -0.78], [-60, 1.47, 3.1, -0.78]];
+      const N = 36, sec = z => { let i = 1; while (i < NEZ.length - 1 && NEZ[i][0] > z) i++; const [a, b] = [NEZ[i - 1], NEZ[i]], k = borne(-z, [-a[0], -b[0]]); return [1, 2, 3].map(j => mix(a[j], b[j], k)); };
+      // Section arrondie ; a = 0 à droite, a = π/2 au sommet
+      const sur = (z, a, e = 0) => { const [l, h, b] = sec(z), c = Math.cos(a), s = Math.sin(a), p = 0.62; return v3(Math.sign(c) * Math.abs(c) ** p * (l + e), (h + b) / 2 + Math.sign(s) * Math.abs(s) ** p * ((h - b) / 2 + e), z); };
+      const f = new Fil(), Z = [0, -0.12, -0.28, -0.45, -0.72, -1, -1.25, -1.5, -1.75, -2, -2.3, -2.6, -2.95, -3.3, -3.8, -4.4, -5.8, -7.5, -60];
+      const anneaux = Z.map(z => cercle(N, a => sur(z, a)));
+      f.volume(anneaux);
+      anneaux.forEach((c, i) => f.ligne(c, i === 0 ? 1 : 0.42, true));
+      for (let j = 0; j < N; j++) f.ligne(anneaux.map(c => c[j]), j % 9 === 0 ? 0.8 : 0.34);
+      const trace = (pts, e = 1, ferme = true) => f.ligne(pts.map(([z, a]) => sur(z, a, 0.015)), e, ferme);
+      const M = Math.PI / 2;
+      // Pare-brise, essuie-glace, trappe d'attelage, bandes latérales
+      for (const q of [1, 0.9]) { const c = [[-1.68, 0.5], [-1.6, 0.25], [-1.58, 0], [-1.6, -0.25], [-1.68, -0.5], [-2, -0.68], [-2.35, -0.72], [-2.62, -0.6], [-2.72, -0.3], [-2.75, 0], [-2.72, 0.3], [-2.62, 0.6], [-2.35, 0.72], [-2, 0.68]]; trace(c.map(([z, a]) => [-2.17 + (z + 2.17) * q, M + a * q]), 1.4); }
+      trace([[-1.62, M], [-1.8, M + 0.12], [-2.1, M + 0.3]], 1.2, false); trace([[-1.62, M - 0.1], [-1.8, M - 0.2], [-2.05, M - 0.42]], 1.2, false);
+      trace([[-0.02, M], [-0.5, M + 0.1], [-1.2, M + 0.18], [-1.35, M], [-1.2, M - 0.18], [-0.5, M - 0.1]], 0.9);
+      miroir(s => {
+        const c = a => (s > 0 ? a : Math.PI - a);
+        for (const a of [0.12, -0.2]) f.ligne([-0.5, -1, -1.5, -2, -2.6, -3.3, -4.4, -5.8, -7.5, -60].map(z => sur(z, c(a), 0.015)), 1);
+        // Phares en amande
+        for (const q of [1, 0.7]) trace([[-0.5, 0.98], [-0.75, 1.16], [-1.15, 1.08], [-1.35, 0.8], [-1.05, 0.72], [-0.7, 0.78]].map(([z, a]) => [-0.9 + (z + 0.9) * q, c(0.93 + (a - 0.93) * q)]), 1);
+        const lampe = sur(-0.85, c(0.94), 0.05), l = new Fil();
+        for (const r of [0.13, 0.08, 0.035]) l.ligne(cercle(16, a => lampe.clone().add(v3(Math.cos(a) * r, Math.sin(a) * r, 0.06))), 1.4, true);
+        l.dans(tgv, FER_PHARE);
+        const h = halo(tgv, '#fff0c8', 1);
+        h.material.depthTest = false;
+        h.position.copy(lampe).add(v3(0, 0, 0.12));
+        phares.push(h);
+        // Fenêtres, deux niveaux
+        for (let z = -10; z > -58; z -= 1.9) for (const [y0, y1] of [[0.35, 0.95], [1.85, 2.4]]) rect(f, [[s * 1.485, y0, z], [s * 1.485, y0, z - 1.3], [s * 1.485, y1, z - 1.3], [s * 1.485, y1, z]], 0.8);
+      });
+      // Jupe avant, chasse-neige et ses lames
+      const jupe = [[-0.35, 0.75, -0.6], [-0.6, 0.98, -0.88]].map(([z, l, y]) => [-1, -0.5, 0, 0.5, 1].map(x => v3(x * l, y, z + 0.28 * (1 - x * x))));
+      f.nappe(jupe);
+      for (const l of jupe) f.ligne(l, 1);
+      jupe[0].forEach((q, i) => f.ligne([q, jupe[1][i]], 0.8));
+      // Pantographe
+      f.ligne([v3(0, 3.1, -11), v3(0, 3.8, -12), v3(0, 4.45, -11)], 1).ligne([v3(-0.8, 4.45, -11), v3(0.8, 4.45, -11)], 1);
+      f.dans(tgv, FER_TRAIN);
+    }
+
+    // ---------- Flanc du TGV à l'arrêt, avec une porte ouvrante centrée sur z = 0 ----------
+    const flanc = new THREE.Group(), battant = new THREE.Group();
+    scene.add(flanc);
+    {
+      const PROFIL = [[1.45, -0.75], [1.48, 0.12], [1.48, 2.12], [1.44, 2.6], [1.25, 2.95], [0.8, 3.12], [-1, 3.12]], f = new Fil();
+      const bande = (z0, z1, profil = PROFIL) => f.nappe(profil.map(([x, y]) => [v3(x, y, z0), v3(x, y, z1)]));
+      bande(-24, -0.55); bande(0.55, 24); bande(-0.55, 0.55, PROFIL.slice(0, 2)); bande(-0.55, 0.55, PROFIL.slice(2));
+      PROFIL.forEach(([x, y], i) => { if (i !== 1 && i !== 2) f.ligne([v3(x, y, -24), v3(x, y, 24)], 0.6); });
+      for (const y of [0.12, 1.45]) for (const [a, b] of [[-24, -0.55], [0.55, 24]]) f.ligne([v3(1.485, y, a), v3(1.485, y, b)], 0.8);
+      for (let z = -23; z < 24; z += 1.9) if (Math.abs(z + 0.65) > 1.7) for (const [y0, y1] of [[0.4, 1.1], [1.75, 2.35]]) for (const e of [0, 0.06]) rect(f, [[1.49, y0 + e, z + e], [1.49, y0 + e, z + 1.3 - e], [1.49, y1 - e, z + 1.3 - e], [1.49, y1 - e, z + e]], e ? 0.4 : 0.9);
+      for (const e of [0, 0.07]) rect(f, [[1.5, 0.12 - e, -0.55 - e], [1.5, 0.12 - e, 0.55 + e], [1.5, 2.12 + e, 0.55 + e], [1.5, 2.12 + e, -0.55 - e]], 1);
+      // Marchepied et vestibule
+      boite(f, [1.4, 1.76], [-0.04, 0.02], [-0.5, 0.5], 1);
+      const fond = [[1.45, -0.55], [0.1, -0.55], [0.1, 0.55], [1.45, 0.55]].map(([x, z]) => [v3(x, 0.12, z), v3(x, 2.12, z)]);
+      f.nappe(fond);
+      f.triangle(v3(1.48, 0.12, -0.55), v3(0.1, 0.12, -0.55), v3(0.1, 0.12, 0.55)); f.triangle(v3(1.48, 0.12, -0.55), v3(0.1, 0.12, 0.55), v3(1.48, 0.12, 0.55));
+      for (const l of fond.slice(1, 3)) f.ligne(l, 0.5);
+      for (const y of [0.12, 2.12]) f.ligne([v3(1.45, y, -0.55), v3(0.1, y, -0.55), v3(0.1, y, 0.55), v3(1.45, y, 0.55)], 0.5);
+      f.dans(flanc, FER_TRAIN);
+      const b = new Fil();
+      boite(b, [1.5, 1.55], [0.1, 2.14], [-0.56, 0.56], 1);
+      for (const e of [0, 0.05]) rect(b, [[1.56, 0.95 + e, -0.3 + e], [1.56, 0.95 + e, 0.3 - e], [1.56, 1.85 - e, 0.3 - e], [1.56, 1.85 - e, -0.3 + e]], 0.9);
+      b.dans(battant, FER_TRAIN);
+      flanc.add(battant);
+    }
+
+    // ---------- Sixtine en pied (regard vers -z, semelles à y = 0) ----------
+    // Visage : ovale resserré vers le menton
+    const A = 0.222, B = 0.285, C = 0.22;
+    const serre = y => y < 0 ? 1 - 0.27 * (y / B) ** 2 : 1 - 0.05 * (y / B) ** 2;
+    const cote = y => Math.sqrt(Math.max(0, 1 - (y / B) ** 2)) * A * serre(y);
+    // Relief : nez, orbites, lèvres, menton
+    const bosse = (x, y, x0, y0, l, h) => Math.exp(-(((x - x0) / l) ** 2) - ((y - y0) / h) ** 2);
+    const relief = (x, y) => {
+      const nez = y > -0.055 ? Math.max(0, Math.min(1, (0.07 - y) / 0.125)) : Math.max(0, 1 - (-0.055 - y) / 0.022);
+      return 0.048 * nez * Math.exp(-((x / 0.024) ** 2)) - 0.02 * bosse(Math.abs(x), y, 0.087, 0.03, 0.045, 0.032)
+        + 0.012 * bosse(x, y, 0, -0.145, 0.07, 0.028) + 0.014 * bosse(x, y, 0, -0.235, 0.05, 0.03);
+    };
+    const peau = (x, y, saillie = 0.004) => v3(x, y, -C * Math.sqrt(Math.max(0, 1 - (x / (A * serre(y))) ** 2 - (y / B) ** 2)) - relief(x, y) - saillie);
+
+    const sixtine = new THREE.Group(), corpsS = new THREE.Group();
+    scene.add(sixtine);
+    {
+      const ECHELLE = 0.588, tete = new THREE.Group(), yeux = {}, visage = { yeux: [] }, membres = {};
+      const interne = new THREE.Group();
+      interne.scale.setScalar(ECHELLE);
+      sixtine.add(interne); interne.add(corpsS); corpsS.add(tete);
+      const fil = new Fil();
+      const nuque = (y, a) => v3(cote(y) * Math.cos(a), y, C * Math.sin(a) * Math.sqrt(1 - (y / B) ** 2));
+      // Volume de la tête
+      fil.volume(Array.from({ length: 45 }, (_, i) => {
+        const y = B * Math.sin((i - 22) * Math.PI / 44.01);
+        return cercle(64, a => (a > Math.PI ? peau(cote(y) * Math.cos(a), y, -0.002) : nuque(y, a)).multiplyScalar(0.995));
+      }));
+      // Traits propres à Sixtine ; casque et tenue sont communs avec Paul
+      const propre = new Fil();
+      // Ovale du visage
+      propre.ligne(Array.from({ length: 33 }, (_, i) => { const a = Math.PI * (0.9 + i / 32 * 1.2), y = Math.sin(a) * B; return v3(Math.cos(a) * A * serre(y) * 1.02, y * 1.025, -0.05); }), 0.95);
+      // Nez
+      propre.courbe([peau(0.033, -0.048), peau(0.036, -0.06), peau(0.026, -0.069), peau(0.013, -0.066), peau(0, -0.073), peau(-0.013, -0.066), peau(-0.026, -0.069), peau(-0.036, -0.06), peau(-0.033, -0.048)], 0.95, 24);
+      propre.dans(tete, FER_SIXTINE);
+      // Bouche : léger sourire fermé (k = 0), puis dents serrées (k = 1)
+      // Pour la bouche, les sourcils et les yeux, de 1 à 2 : surprise, de 2 à 3 : peur
+      const nuance = o => o > 2 ? [0, 0, o - 2] : o > 1 ? [0, o - 1, 0] : [o, 0, 0];
+      visage.bouche = souple(o => {
+        const [k, surpris, peur] = nuance(o), f = new Fil(), large = mix(0.071, 0.074, k), n = 12;
+        // Chaque ligne : hauteur au centre et aux coins, bouche fermée puis ouverte
+        const ligne = (y0, c0, y1, c1, arc = 2, l = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = mix(-1, 1, i / n), a = Math.abs(u) ** arc; return peau(u * large * l, mix(mix(y0, c0, a), mix(y1, c1, a), k)); });
+        // Surprise : la bouche s'arrondit en O
+        const rond = (l, r, h) => l.map((q, i) => { const a = Math.PI / 2 * (i / n * 2 - 1); return q.lerp(peau(Math.sin(a) * r, -0.143 + Math.cos(a) * h), surpris); });
+        // Peur : bouche grande ouverte et crispée, coins tirés vers le bas, dents du haut visibles
+        const tord = (l, y, c) => l.map((q, i) => { const u = i / n * 2 - 1; return q.lerp(peau(u * 0.074, mix(y, c, Math.abs(u) ** 3)), peur); });
+        const hautExt = rond(ligne(-0.1235, -0.1285, -0.113, -0.126, 2).map((q, i) => (i === n / 2 ? q.add(v3(0, -0.003 * (1 - k), 0)) : q)), 0.041, 0.035), hautInt = rond(ligne(-0.1385, -0.129, -0.124, -0.131, 2.4), 0.03, 0.025), basInt = rond(ligne(-0.1385, -0.129, -0.154, -0.138, 2.4), 0.03, -0.029), basExt = rond(ligne(-0.163, -0.131, -0.168, -0.143, 2.6), 0.041, -0.041);
+        for (const [l, y, c] of [[hautExt, -0.106, -0.141], [hautInt, -0.119, -0.149], [basInt, -0.177, -0.166], [basExt, -0.192, -0.177]]) tord(l, y, c);
+        const dents = tord(ligne(-0.1385, -0.129, -0.139, -0.1345, 2.4).map((q, i) => q.lerp(hautInt[i], surpris)), -0.133, -0.153);
+        f.ligne(hautExt, 0.9).ligne(hautInt, 1).ligne(basInt, 1).ligne(basExt, 0.9);
+        f.ligne([hautExt[0], hautInt[0], basInt[0], basExt[0]], 0.9).ligne([hautExt[n], hautInt[n], basInt[n], basExt[n]], 0.9);
+        // Dents
+        f.ligne(dents, 1);
+        for (let i = 1; i < n; i++) if (i % 2 === 0) f.ligne([hautInt[i], basInt[i].clone().lerp(hautInt[i], surpris).lerp(dents[i], peur)], 0.95);
+        // Plis des joues
+        for (const s of [-1, 1]) {
+          f.ligne([0, 0.33, 0.66, 1].map(u => { const q = mix(0.5, u, k); return peau(s * mix(0.045, 0.108, q ** 0.8) - 0.006 * k * q, mix(-0.055, -0.15 + 0.03 * k, q)); }), 0.8);
+        }
+        return f;
+      }, tete, FER_SIXTINE);
+      // Cheveux bruns, raides, raie au milieu, un peu sous l'épaule
+      const RAIE = 0, cheveux = new Fil(), MECHES = 17;
+      miroir(s => {
+        let voisine = null;
+        const nappe = [], frange = [];
+        for (let i = 0; i < MECHES; i++) {
+          const k = i / (MECHES - 1), z = mix(-0.13, 0.19, k), large = 0.212 + 0.08 * k, onde = 0.012 * Math.sin(i * 1.7);
+          const meche = new THREE.CatmullRomCurve3([
+            v3(RAIE + s * 0.005, 0.3 - Math.abs(k - 0.55) * 0.04, z * 0.75), v3(s * large * 0.66 + RAIE * 0.4, 0.255, z - 0.02), v3(s * large, 0.1, z * 0.8),
+            v3(s * (large + 0.015), -0.1, z * 0.65 - 0.015), v3(s * (large + 0.012 + onde * 0.4), -0.27, z * 0.55 - 0.05), v3(s * (large - 0.005 + onde * 0.4), -0.4, z * 0.5 - 0.1), v3(s * (large - 0.02), -0.52 - 0.014 * (i % 3), z * 0.45 - 0.13)
+          ]).getPoints(26);
+          nappe.push(meche);
+          cheveux.ligne(meche, i === 0 ? 1 : 0.75);
+          if (voisine && i % 2 === 0) for (let j = 4; j < 26; j += 4) cheveux.ligne([voisine[j], meche[j]], 0.35);
+          if (i % 2 === 0) voisine = meche;
+        }
+        // Mèches du front, de part et d'autre de la raie
+        for (let i = 0; i < 7; i++) {
+          const k = i / 6;
+          const meche = new THREE.CatmullRomCurve3([v3(RAIE, 0.292, -0.09), peau(RAIE + s * mix(0.03, 0.05, k), mix(0.215, 0.245, k), 0.014), v3(s * mix(0.165, 0.185, k), mix(0.15, 0.19, k), -0.13), v3(s * 0.213, mix(0.02, 0.09, k), -0.085)]).getPoints(26);
+          frange.push(meche);
+          cheveux.ligne(meche, 0.95);
+        }
+        cheveux.nappe([...frange, nappe[0]]);
+        // Arrière de la chevelure, du côté vers le milieu
+        for (let i = 7; i >= 0; i--) {
+          const x = s * mix(0, 0.26, i / 7), p = 0.24 - 0.09 * (i / 7) ** 2;
+          const meche = new THREE.CatmullRomCurve3([v3(RAIE + x * 0.1, 0.3, 0.1), v3(x * 0.8, 0.2, p), v3(x, 0, p + 0.03), v3(x, -0.25, p), v3(x * 0.95, -0.41, p - 0.05)]).getPoints(26);
+          nappe.push(meche);
+          cheveux.ligne(meche, 0.7);
+        }
+        cheveux.nappe(nappe);
+      });
+      // Sourcils ; k lève le seul sourcil droit
+      const sourcils = souple(k => {
+        const f = new Fil();
+        for (const s of [-1, 1]) {
+          const q = s > 0 ? k : 0, trait = e => [peau(s * 0.032, 0.056 + 0.02 * q + e), peau(s * 0.09, 0.075 + 0.05 * q + e * 0.9), peau(s * 0.15, 0.064 + 0.03 * q + e * 0.1)];
+          for (const e of [0, 0.005, 0.01, 0.015]) f.courbe(trait(e), 1.7);
+          f.ligne([trait(0)[0], trait(0.015)[0]], 1.7);
+        }
+        return f;
+      }, tete, FER_CHEVEUX);
+      cheveux.dans(tete, FER_CHEVEUX);
+      // Casque de pilote rebelle : coque, arête centrale, écouteurs, visière, micro, jugulaire
+      const CX = 0.315, CY = 0.345, CZ = 0.345, Y0 = 0.04, Z0 = 0.03, VISAGE = 1.05;
+      const surCasque = (phi, y, q = 1) => { const ro = y > Y0 ? Math.sqrt(Math.max(0, 1 - ((y - Y0) / CY) ** 2)) : 1 - 0.35 * (y - Y0) ** 2 / 0.06; return v3(Math.sin(phi) * CX * ro * q, y, Z0 - Math.cos(phi) * CZ * ro * q); };
+      const calotte = [0.384, 0.375, 0.35, 0.31, 0.26, 0.2, 0.14].map(y => cercle(32, a => surCasque(a, y)));
+      const bas = [0.14, 0.06, -0.02, -0.1, -0.17].map((y, i) => Array.from({ length: 25 }, (_, k) => { const phi = mix(VISAGE + i * 0.03, Math.PI * 2 - VISAGE - i * 0.03, k / 24); return surCasque(phi, y - (i === 4 ? 0.04 * Math.max(0, -Math.cos(phi)) : 0), i === 4 ? 1.03 : 1); }));
+      fil.volume(calotte).nappe(bas);
+      calotte.forEach((c, i) => fil.ligne(c, i === 6 ? 1 : 0.4, true));
+      for (let k = 0; k < 32; k += 2) fil.ligne(calotte.map(c => c[k]), 0.4);
+      bas.forEach((l, i) => fil.ligne(l, i === 4 ? 1 : 0.4));
+      for (let k = 0; k < 25; k += 2) fil.ligne(bas.map(l => l[k]), k === 0 || k === 24 ? 1 : 0.4);
+      // Rebord au-dessus du visage
+      const rebord = [[0.135, 1.0], [0.135, 1.07], [0.165, 1.07], [0.175, 1.0]].map(([y, q]) => Array.from({ length: 17 }, (_, k) => surCasque(mix(-1.15, 1.15, k / 16), y, q)));
+      fil.nappe(rebord);
+      for (const l of rebord.slice(1, 3)) fil.ligne(l, 1);
+      // Arête du front à la nuque, avec ses deux filets
+      const arete = Array.from({ length: 19 }, (_, i) => { const a = mix(0.4, Math.PI + 0.15, i / 18); return [[-0.05, 1.075], [0.05, 1.075], [0.06, 0.97], [-0.06, 0.97]].map(([x, q]) => v3(x, Y0 + Math.sin(a) * CY * q, Z0 - Math.cos(a) * CZ * q)); });
+      fil.volume(arete);
+      for (const k of [0, 1, 2, 3]) fil.ligne(arete.map(c => c[k]), k < 2 ? 1 : 0.6);
+      arete.forEach((c, i) => { if (i % 3 === 0) fil.ligne([c[3], c[0], c[1], c[2]], 0.7); });
+      miroir(s => {
+        // Filets latéraux et écouteur
+        for (const y of [0.2, 0.225]) fil.ligne(Array.from({ length: 13 }, (_, k) => surCasque(s * mix(0.7, 2.5, k / 12), y, 1.005)), 0.9);
+        const disque = [[0.29, 0.1], [0.335, 0.1], [0.35, 0.085]].map(([x, q]) => cercle(16, a => v3(s * x, -0.03 + Math.cos(a) * q, 0.02 + Math.sin(a) * q)));
+        fil.volume(disque);
+        for (const c of disque) fil.ligne(c, 1, true);
+        for (let k = 0; k < 16; k += 2) fil.ligne([disque[0][k], disque[1][k]], 0.6);
+        for (const q of [0.052, 0.025]) fil.ligne(cercle(q > 0.03 ? 12 : 6, a => v3(s * 0.352, -0.03 + Math.cos(a) * q, 0.02 + Math.sin(a) * q)), 0.9, true);
+        // Jugulaire
+        for (const e of [0, 0.014]) fil.courbe([v3(s * 0.27, -0.15, -0.03 - e), v3(s * 0.17, -0.235, -0.09 - e), v3(s * 0.07, -0.288, -0.12 - e), v3(0, -0.297, -0.125 - e)], 0.8);
+      });
+      fil.courbe([v3(-0.33, -0.1, -0.03), v3(-0.27, -0.17, -0.17), v3(-0.13, -0.185, -0.265), v3(-0.06, -0.165, -0.28)], 1);
+      const micro = [-0.075, -0.035].map(x => cercle(6, a => v3(x, -0.163 + Math.cos(a) * 0.016, -0.28 + Math.sin(a) * 0.016)));
+      fil.volume(micro);
+      for (const c of micro) fil.ligne(c, 1, true);
+      // Visière ambrée, transparente
+      const visiere = new Fil(), bande = [0.135, 0.07, -0.03].map((y, i) => Array.from({ length: 17 }, (_, k) => { const phi = mix(-1.05, 1.05, k / 16); return surCasque(phi, y + (i === 2 ? 0.03 * Math.exp(-((phi / 0.16) ** 2)) : 0), 1.02); }));
+      visiere.ligne(bande[0], 1).ligne(bande[2], 1);
+      for (const k of [0, 16]) visiere.ligne(bande.map(l => l[k]), 1);
+      for (const [a, b] of [[4, 2], [5, 3], [13, 11]]) visiere.ligne([bande[0][a], bande[2][b]], 0.35);
+      visiere.dans(tete, FER_VISIERE);
+      fil.dans(tete, FER_SIXTINE);
+
+      // Yeux : ouverts, ou fermés pour les clignements
+      miroir(s => {
+        const o = new THREE.Group(), f = new THREE.Group();
+        tete.add(o, f);
+        const x0 = s * 0.087, y0 = 0.025;
+        const globe = souple(o => {
+          const [k, surpris, peur] = nuance(o), oeil = new Fil();
+          // Paupière haute abaissée vers le nez : regard plissé ; elle coupe l'iris
+          const paupiere = dx => 0.0135 + (0.013 * surpris + 0.019 * peur) * (1 - (dx / 0.05) ** 2) + (mix(0.05, 0.075, k) - 0.09 * peur) * dx - 5.5 * dx * dx - k * 0.0025 * (1 - (dx / 0.05) ** 2);
+          const dessous = dx => (mix(-0.02, -0.016, k) - 0.007 * surpris - 0.011 * peur) * (1 - (dx / 0.048) ** 2) + paupiere(dx) * (dx / 0.048) ** 2;
+          const surOeil = (dx, dy) => peau(x0 + s * dx, y0 + dy);
+          for (const e of [0, 0.003]) oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, paupiere(dx) + e); }), 1);
+          oeil.ligne(Array.from({ length: 13 }, (_, i) => { const dx = mix(-0.046, 0.048, i / 12); return surOeil(dx, dessous(dx)); }), 0.8);
+          for (const r of [0.018 - 0.002 * surpris - 0.005 * peur, 0.007 - 0.002 * surpris - 0.0035 * peur]) oeil.ligne(cercle(24, a => { const dx = Math.cos(a) * r; return surOeil(dx, Math.max(dessous(dx), Math.min(paupiere(dx), Math.sin(a) * r))); }), 1, true);
+          oeil.ligne([surOeil(0.044, paupiere(0.044)), surOeil(0.057, paupiere(0.044) + 0.005)], 0.9); // cils
+          oeil.ligne(Array.from({ length: 9 }, (_, i) => { const dx = mix(-0.03, 0.045, i / 8); return surOeil(dx, paupiere(dx) + mix(0.009, 0.005, k)); }), 0.55); // pli de la paupière
+          return oeil;
+        }, o, FER_SIXTINE);
+        visage.yeux.push(globe);
+        const ferme = new Fil().courbe([peau(x0 - 0.048, y0 + 0.004), peau(x0, y0 - 0.016), peau(x0 + 0.048, y0 + 0.004)], 1);
+        for (const k of [-1, 0, 1]) ferme.ligne([peau(x0 + k * 0.026, y0 - 0.012), peau(x0 + k * 0.034, y0 - 0.03)], 0.8);
+        ferme.dans(f, FER_SIXTINE);
+        yeux[s] = { o, f };
+      });
+
+      // Buste, combinaison de pilote
+      const corps = new Fil();
+      // Sections : [y, demi-largeur, demi-profondeur, z]
+      const SECTIONS = [[-0.22, 0.072, 0.07, 0.01], [-0.31, 0.078, 0.075, 0.02], [-0.355, 0.115, 0.095, 0.04], [-0.395, 0.22, 0.12, 0.05], [-0.45, 0.31, 0.14, 0.05], [-0.54, 0.3, 0.155, 0.05], [-0.64, 0.27, 0.155, 0.05], [-0.74, 0.25, 0.145, 0.05]];
+      const anneaux = SECTIONS.map(([y, l, p, z]) => cercle(20, a => v3(Math.cos(a) * l, y, z + Math.sin(a) * p)));
+      // Combinaison orange : buste et bras
+      const combi = new Fil();
+      combi.volume(anneaux);
+      anneaux.forEach((a, i) => {
+        combi.ligne(a, i === 2 ? 1 : 0.5, true);
+        if (i) a.forEach((q, j) => combi.ligne([anneaux[i - 1][j], q], 0.4));
+      });
+      // Gilet, harnais : sangles et une boucle, plaquées sur le buste
+      const torse = (x, y, e = 0.02) => {
+        let i = 1;
+        while (i < SECTIONS.length - 1 && SECTIONS[i][0] > y) i++;
+        const [a, b] = [SECTIONS[i - 1], SECTIONS[i]], k = borne(a[0] - y, [0, a[0] - b[0]]), [l, p, z] = [1, 2, 3].map(q => mix(a[q], b[q], k));
+        return v3(x, y, z - p * Math.sqrt(Math.max(0, 1 - (x / l) ** 2)) - e);
+      };
+      // Gilet blanc matelassé, échancré au cou
+      const gilet = Array.from({ length: 8 }, (_, i) => Array.from({ length: 13 }, (_, k) => torse(mix(-1, 1, k / 12) * mix(0.17, 0.2, i / 7), mix(-0.4, -0.7, i / 7), 0.012)));
+      corps.nappe(gilet);
+      gilet.forEach((l, i) => corps.ligne(l, i === 0 || i === 7 ? 1 : 0.5));
+      for (const k of [0, 12]) corps.ligne(gilet.map(l => l[k]), 1);
+      // Boîtier de survie sur la poitrine, voyants et tuyau annelé vers l'épaule
+      const zb = torse(0, -0.5).z, coffret = [zb + 0.01, zb - 0.045].map(z => [v3(-0.075, -0.55, z), v3(0.075, -0.55, z), v3(0.075, -0.455, z), v3(-0.075, -0.455, z)]);
+      corps.volume(coffret);
+      for (const c of coffret) corps.ligne(c, 1, true);
+      coffret[0].forEach((q, k) => corps.ligne([q, coffret[1][k]], 1));
+      for (const x of [-0.05, -0.02, 0.01]) corps.ligne([v3(x, -0.485, zb - 0.047), v3(x + 0.018, -0.485, zb - 0.047), v3(x + 0.018, -0.467, zb - 0.047), v3(x, -0.467, zb - 0.047)], 1, true);
+      for (const y of [-0.505, -0.52, -0.535]) corps.ligne([v3(-0.05, y, zb - 0.047), v3(0.03, y, zb - 0.047)], 0.8);
+      corps.ligne(cercle(8, a => v3(0.053, -0.52 + Math.cos(a) * 0.014, zb - 0.047 + Math.sin(a) * 0.001)), 1, true);
+      const trajet = new THREE.CatmullRomCurve3([v3(-0.07, -0.5, zb - 0.02), v3(-0.13, -0.49, zb - 0.035), v3(-0.19, -0.42, zb + 0.01), v3(-0.2, -0.36, 0.03), v3(-0.17, -0.34, 0.13)]);
+      const tuyau = trajet.getPoints(16).map((c, i) => { const t = trajet.getTangent(i / 16), u = v3(0, 1, 0).cross(t).normalize(), v = t.clone().cross(u); return cercle(6, a => c.clone().addScaledVector(u, Math.cos(a) * 0.016).addScaledVector(v, Math.sin(a) * 0.016)); });
+      corps.volume(tuyau);
+      for (const c of tuyau) corps.ligne(c, 0.8, true);
+      miroir(s => { for (const e of [-0.018, 0.018]) corps.ligne(Array.from({ length: 9 }, (_, i) => torse(s * mix(0.13, 0.025, i / 8) + e, mix(-0.4, -0.6, i / 8))), 1); });
+      corps.ligne(cercle(8, a => torse(Math.cos(a) * 0.035, -0.615 + Math.sin(a) * 0.035)), 1, true);
+      corps.dans(corpsS, FER_SIXTINE);
+      combi.dans(corpsS, FER_COMBI);
+      // ---------- Jambes, bras et sac ; hanches à y = -1, semelles à y = -2,5 ----------
+      const bassin = new Fil();
+      colonne(bassin, [[-0.73, 0.25, 0.145, 0.05], [-0.76, 0.265, 0.155, 0.05, 1], [-0.81, 0.265, 0.155, 0.05, 1], [-0.9, 0.27, 0.16, 0.05], [-1.02, 0.24, 0.15, 0.05]], 20);
+      boite(bassin, [-0.045, 0.045], [-0.815, -0.755], [-0.13, -0.1], 1);
+      bassin.dans(corpsS, FER_COMBI);
+      const membre = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+      miroir(s => {
+        const hanche = membre(corpsS, s * 0.135, -1, 0.05), genou = membre(hanche, 0, -0.72, 0), f = new Fil(), h = new Fil(), b = new Fil();
+        colonne(f, [[0.06, 0.12, 0.13], [-0.1, 0.13, 0.14], [-0.3, 0.12, 0.13], [-0.5, 0.105, 0.115], [-0.72, 0.095, 0.105]], 12);
+        // Sangles de cuisse
+        for (const y of [-0.34, -0.42]) f.ligne(cercle(12, a => v3(Math.cos(a) * 0.126, y, Math.sin(a) * 0.136)), 1, true);
+        f.dans(hanche, FER_COMBI);
+        colonne(h, [[0.03, 0.095, 0.105], [-0.12, 0.1, 0.115, 0.01], [-0.26, 0.1, 0.115, 0.01]], 12);
+        h.dans(genou, FER_COMBI);
+        // Botte : tige, sangles, pied
+        colonne(b, [[-0.24, 0.115, 0.13, 0.01, 1], [-0.3, 0.115, 0.13, 0.01], [-0.45, 0.1, 0.115, 0.01], [-0.64, 0.09, 0.105, 0.01]], 14, 0.8, 0.5);
+        for (const y of [-0.36, -0.52]) { b.ligne(cercle(14, a => v3(Math.cos(a) * 0.112, y, 0.01 + Math.sin(a) * 0.127)), 1, true); boite(b, [s * 0.1 - 0.02, s * 0.1 + 0.02], [y - 0.025, y + 0.025], [-0.03, 0.03], 1); }
+        const pied = [[0.12, 0.075, -0.6], [0.06, 0.095, -0.58], [-0.06, 0.1, -0.6], [-0.16, 0.105, -0.665], [-0.25, 0.09, -0.69], [-0.29, 0.05, -0.71]].map(([z, l, haut]) => [[-l, -0.78], [-l, haut - 0.03], [-l * 0.5, haut], [l * 0.5, haut], [l, haut - 0.03], [l, -0.78]].map(([x, y]) => v3(x, y, z)));
+        b.volume(pied);
+        pied.forEach((c, i) => { b.ligne(c, i % 5 ? 0.6 : 1, true); if (i) c.forEach((q, j) => b.ligne([pied[i - 1][j], q], j % 5 ? 0.6 : 1)); });
+        for (const x of [-1, 1]) b.ligne(pied.map(c => v3(x * Math.abs(c[0].x) * 1.02, -0.735, c[0].z)), 1);
+        b.dans(genou, FER_SIXTINE);
+
+        const epaule = membre(corpsS, s * 0.315, -0.475, 0.05), coude = membre(epaule, 0, -0.4, 0), m = new Fil(), a = new Fil(), g = new Fil();
+        colonne(m, [[0.06, 0.05, 0.06], [0.03, 0.085, 0.09], [-0.08, 0.088, 0.093], [-0.25, 0.078, 0.082], [-0.4, 0.07, 0.074]], 10);
+        m.dans(epaule, FER_COMBI);
+        colonne(a, [[0.02, 0.07, 0.074], [-0.15, 0.066, 0.07], [-0.3, 0.056, 0.06]], 10);
+        a.dans(coude, FER_COMBI);
+        colonne(g, [[-0.24, 0.066, 0.07, 0, 1], [-0.32, 0.055, 0.058, 0, 1], [-0.37, 0.045, 0.062], [-0.43, 0.042, 0.062], [-0.48, 0.032, 0.048]], 10, 0.9, 0.6);
+        for (const z of [-0.03, 0, 0.03]) g.ligne([v3(s * 0.044, -0.4, z), v3(s * 0.034, -0.48, z)], 1);
+        g.dans(coude, FER_SIXTINE);
+        membres[s] = { hanche, genou, epaule, coude };
+      });
+      // Sac de voyage, tenu à droite
+      const sac = membre(membres[1].coude, 0, -0.44, 0), q = new Fil();
+      const flancSac = [-0.34, -0.3, 0.3, 0.34].map((z, i) => cercle(12, a => v3(0.02 + Math.cos(a) * (i % 3 ? 0.15 : 0.12), -0.33 + Math.sin(a) * (i % 3 ? 0.15 : 0.12), z)));
+      q.volume(flancSac);
+      flancSac.forEach((c, i) => { q.ligne(c, 1, true); if (i) c.forEach((p, j) => q.ligne([flancSac[i - 1][j], p], 0.45)); });
+      for (const x of [-0.05, 0.09]) q.courbe([v3(x, -0.19, -0.17), v3(0.02, -0.03, -0.06), v3(0.02, -0.03, 0.06), v3(x, -0.19, 0.17)], 1);
+      q.dans(sac, FER_SIXTINE);
+
+      sixtine.tete = tete;
+      // Attitude : la hauteur suit le pied d'appui ; `tient` lève le bras gauche vers la barre
+      sixtine.marche = (phase, ampleur, tient = 0) => {
+        let bas = 0;
+        miroir(s => {
+          const u = Math.sin(phase) * s, { hanche, genou, epaule, coude } = membres[s];
+          const h = 0.42 * ampleur * u, k = ampleur * (0.12 + 0.75 * Math.max(0, Math.cos(phase) * s));
+          hanche.rotation.x = h; genou.rotation.x = -k;
+          bas = Math.max(bas, 0.72 * Math.cos(h) + 0.78 * Math.cos(h - k) + 0.22 * Math.max(0, Math.sin(h - k)) * 0.5);
+          epaule.rotation.set((s > 0 ? 0.12 : 0.38) * ampleur * -u, 0, s * 0.13);
+          coude.rotation.x = 0.12 + 0.15 * ampleur;
+        });
+        const g = membres[-1];
+        g.epaule.rotation.x = mix(g.epaule.rotation.x, 1.15, tient);
+        g.epaule.rotation.z = mix(g.epaule.rotation.z, -0.3, tient);
+        g.coude.rotation.x = mix(g.coude.rotation.x, 1.1, tient);
+        sac.rotation.x = -membres[1].epaule.rotation.x - membres[1].coude.rotation.x;
+        corpsS.position.y = 1 + bas;
+      };
+      // Position de la main gauche, dans le monde
+      sixtine.main = () => { sixtine.updateWorldMatrix(true, true); return membres[-1].coude.localToWorld(v3(0, -0.42, 0)); };
+      sixtine.expression = k => sourcils.pose(k);
+      sixtine.cligne = ferme => miroir(s => { yeux[s].o.visible = !ferme; yeux[s].f.visible = ferme; });
+    }
+
+    // ---------- TER : autorail d'une voiture, de z = -8 à z = 8 ; portes côté +x ----------
+    const ter = new THREE.Group(), terInterieur = new THREE.Group(), terExterieur = new THREE.Group(), battants = [], SOL = 0.15, HANCHE = SOL + 0.47;
+    scene.add(ter);
+    ter.add(terInterieur, terExterieur);
+    const lumieresTer = [], ecransTer = [];
+    {
+      const f = new Fil(), BAIES = [[-2.75, -1.72], [-1.55, -0.68], [-0.55, 0.55], [0.68, 1.55], [1.72, 2.75]], PORTES = [[-4.5, -3.4], [3.4, 4.5]], X = 1.5, BAS = 0.95, HAUT = 1.95;
+      const pan = (s, z0, z1, y0, y1) => f.nappe([[v3(s * X, y0, z0), v3(s * X, y0, z1)], [v3(s * X, y1, z0), v3(s * X, y1, z1)]]);
+      miroir(s => {
+        const trous = [...BAIES, ...(s > 0 ? PORTES : [])].sort((a, b) => a[0] - b[0]);
+        let z = -5;
+        for (const [a, b] of [...trous, [5, 5]]) { pan(s, z, a, -0.75, 2.25); z = b; }
+        for (const [a, b] of BAIES) {
+          pan(s, a, b, -0.75, BAS); pan(s, a, b, HAUT, 2.25);
+          for (const e of [0, 0.05]) for (const x of [X + 0.01, X - 0.02]) rect(f, [[s * x, BAS - e, a - e], [s * x, BAS - e, b + e], [s * x, HAUT + e, b + e], [s * x, HAUT + e, a - e]], e ? 0.6 : 1);
+        }
+        if (s > 0) for (const [a, b] of PORTES) { pan(s, a, b, -0.75, SOL); pan(s, a, b, 2.1, 2.25); for (const x of [X + 0.01, X - 0.02]) rect(f, [[x, SOL, a], [x, SOL, b], [x, 2.1, b], [x, 2.1, a]], 1); boite(f, [X, X + 0.26], [0, 0.05], [a + 0.05, b - 0.05], 0.9); }
+        // Toit et lignes de caisse
+        const toit = [[X, 2.25], [1.42, 2.5], [1.15, 2.72], [0.7, 2.82], [0, 2.85]];
+        f.nappe(toit.map(([x, y]) => [v3(s * x, y, -5), v3(s * x, y, 5)]));
+        for (const [x, y] of toit) f.ligne([v3(s * x, y, -5), v3(s * x, y, 5)], 0.6);
+        for (const y of [-0.75, 0.62, 0.7]) { let z = -5; for (const [a, b] of [...(s > 0 && y > 0 ? PORTES : []), [5, 5]]) { f.ligne([v3(s * (X + 0.01), y, z), v3(s * (X + 0.01), y, a)], 0.9); z = b; } }
+        // Bogies
+        for (const c of [-5.6, 5.6]) for (const e of [-0.8, 0.8]) for (const r of [0.36, 0.12]) f.ligne(cercle(18, a => v3(s * 1.05, -0.56 + Math.sin(a) * r, c + e + Math.cos(a) * r)), 0.7, true);
+      });
+      f.nappe([[v3(-X, -0.75, -5), v3(-X, -0.75, 5)], [v3(X, -0.75, -5), v3(X, -0.75, 5)]]);
+      // Deux cabines arrondies
+      miroir(d => {
+        // [z, demi-largeur, haut, bas]
+        const CAB = [[5, 1.5, 2.85, -0.75], [6.3, 1.5, 2.85, -0.75], [7, 1.44, 2.78, -0.75], [7.5, 1.32, 2.6, -0.72], [7.85, 1.12, 2.3, -0.66], [8, 0.9, 1.9, -0.55]], n = 32;
+        const a = CAB.map(([z, l, h, b]) => cercle(n, k => { const c = Math.cos(k), s = Math.sin(k), p = 0.42; return v3(Math.sign(c) * Math.abs(c) ** p * l, (h + b) / 2 + Math.sign(s) * Math.abs(s) ** p * (h - b) / 2, d * z); }));
+        f.volume(a);
+        a.forEach((c, i) => { if (i) f.ligne(c, i > 4 ? 1 : 0.4, true); });
+        for (let j = 0; j < n; j += 2) f.ligne(a.map(c => c[j]), 0.4);
+        const z = d * 8.03, plat = (p, e) => rect(f, p.map(([x, y]) => [x, y, z + d * 0.01]), e);
+        for (const e of [0, 0.05]) plat([[-0.84 + e, 0.72 + e], [0.84 - e, 0.72 + e], [0.76 - e, 1.42 - e], [-0.76 + e, 1.42 - e]], 1);
+        f.ligne([v3(-0.3, 0.76, z), v3(0.15, 1.2, z)], 0.9).ligne([v3(0.5, 0.76, z), v3(0.62, 1.2, z)], 0.9);
+        for (const x of [-0.5, 0.5]) for (const r of [0.14, 0.09]) f.ligne(cercle(16, k => v3(x + Math.cos(k) * r, 0.3 + Math.sin(k) * r, z)), 1, true);
+        boite(f, [-0.17, 0.17], [-0.62, -0.42], d > 0 ? [8, 8.35] : [-8.35, -8], 1);
+        for (const x of [-0.5, 0.5]) { const h = halo(terExterieur, d > 0 ? '#ff3b30' : '#fff0c8', 0.9); h.position.set(x, 0.3, d * 8.12); lumieresTer.push(h); }
+        const p = panneau('MOULINS', 0.031, '#ffb52e', terExterieur);
+        p.position.set(0, 1.68, d * 8.12); if (d < 0) p.rotation.y = Math.PI;
+      });
+      f.dans(terExterieur, FER_TRAIN);
+      const lateral = panneau('MOULINS', 0.026, '#ffb52e', terExterieur);
+      lateral.position.set(1.62, 2.42, 2.55); lateral.rotation.y = Math.PI / 2;
+      const marque = panneau('TER', 0.05, '#ffffff', terExterieur);
+      marque.position.set(1.56, 0.28, 0); marque.rotation.y = Math.PI / 2;
+      // Battants des portes
+      for (const [a, b] of PORTES) miroir(s => {
+        const g = new THREE.Group(), q = new Fil(), m = (a + b) / 2, l = (b - a) / 2;
+        boite(q, [1.52, 1.56], [SOL - 0.03, 2.13], s < 0 ? [m - l, m] : [m, m + l], 1);
+        rect(q, [[1.57, 0.85, m + s * 0.1], [1.57, 0.85, m + s * (l - 0.1)], [1.57, 1.9, m + s * (l - 0.1)], [1.57, 1.9, m + s * 0.1]], 0.9);
+        q.dans(g, FER_TRAIN);
+        terExterieur.add(g);
+        battants.push({ g, s, l });
+      });
+
+      // Intérieur
+      const i = new Fil();
+      i.nappe([[v3(-1.49, SOL, -5), v3(-1.49, SOL, 5)], [v3(1.49, SOL, -5), v3(1.49, SOL, 5)]]).nappe([[v3(-1.49, 2.24, -5), v3(-1.49, 2.24, 5)], [v3(1.49, 2.24, -5), v3(1.49, 2.24, 5)]]);
+      for (const x of [-0.4, 0.4]) i.ligne([v3(x, SOL + 0.005, -5), v3(x, SOL + 0.005, 5)], 0.5);
+      for (const x of [-0.5, -0.3, 0.3, 0.5]) i.ligne([v3(x, 2.23, -5), v3(x, 2.23, 5)], 0.8);
+      for (let z = -4.5; z <= 4.5; z += 0.9) for (const s of [-1, 1]) i.ligne([v3(s * 0.3, 2.23, z), v3(s * 0.5, 2.23, z)], 0.8);
+      miroir(d => { boite(i, [-1.49, 1.49], [SOL, 2.24], d > 0 ? [4.95, 5] : [-5, -4.95], 0.6); rect(i, [[-0.38, SOL, d * 4.94], [0.38, SOL, d * 4.94], [0.38, 2, d * 4.94], [-0.38, 2, d * 4.94]], 0.9); });
+      miroir(s => {
+        // Porte-bagages chargés de sacs et de skis
+        const r = [s * 1.48, s * 0.98].sort((a, b) => a - b);
+        boite(i, r, [1.98, 2.01], [-2.8, 2.8], 0.7);
+        for (const [z, l, h] of [[-2.2, 0.5, 0.17], [-0.7, 0.4, 0.14], [1.5, 0.55, 0.18]]) boite(i, [r[0] + 0.08, r[1] - 0.05], [2.01, 2.01 + h], [z, z + l], 0.7);
+        // Cloisons du vestibule
+        for (const d of [-1, 1]) boite(i, [s * 1.49, s * 0.45].sort((a, b) => a - b), [SOL, 1.25], [d * 2.98 - 0.02, d * 2.98 + 0.02], 0.8);
+        // Sièges : quatre par rangée, tournés vers le milieu du wagon
+        for (const d of [-1, 1]) for (const z of [1.1, 2.1]) for (const x of [0.68, 1.16]) {
+          const c = s * x, q = z + 0.17, zz = (a, b) => [d * a, d * b].sort((a, b) => a - b);
+          boite(i, [c - 0.23, c + 0.23], [SOL + 0.3, SOL + 0.4], zz(z - 0.28, q), 0.6);
+          boite(i, [c - 0.23, c + 0.23], [SOL + 0.4, SOL + 0.98], zz(q, q + 0.09), 0.7);
+          boite(i, [c - 0.12, c + 0.12], [SOL + 0.98, SOL + 1.16], zz(q, q + 0.07), 0.8);
+        }
+      });
+      // Barre d'appui
+      sixtine.position.set(0, SOL, 0); sixtine.marche(0, 0, 1);
+      const main = sixtine.main();
+      boite(i, [main.x - 0.016, main.x + 0.016], [SOL, 2.24], [main.z - 0.016, main.z + 0.016], 1.3);
+      i.dans(terInterieur, FER_DECOR);
+      for (const d of [-1, 1]) { const e = panneau('MOULINS', 0.02, '#ffb52e', terInterieur); e.position.set(0, 2.08, d * 2.9); if (d > 0) e.rotation.y = Math.PI; ecransTer.push(e); }
+    }
+
+    // ---------- Passagers en doudounes ; origine aux hanches, regard vers -z ----------
+    const PASSAGERS = [], ECH = 0.588;
+    const passager = ({ couleur, taille = 1, bonnet, cheveux = '#6e4a3a', coupe = 'court', lunettes, assis = true, telephone, pantalon = '#8a93a3' }) => {
+      const g = new THREE.Group(), corps = new THREE.Group(), tete = new THREE.Group(), T1 = tissu(couleur);
+      g.add(corps); corps.scale.setScalar(ECH * taille); corps.add(tete);
+      tete.position.y = 1; tete.rotation.order = 'YXZ';
+      // Doudoune : boudins horizontaux, col montant
+      const d = new Fil(), etapes = [[0.7, 0.13, 0.12, 0.02, 1], [0.64, 0.15, 0.14, 0.02, 1]];
+      const BOUDINS = [[0.6, 0.24, 0.17], [0.47, 0.34, 0.21], [0.33, 0.36, 0.24], [0.19, 0.355, 0.25], [0.05, 0.34, 0.25], [-0.08, 0.31, 0.23]];
+      BOUDINS.forEach(([y, l, p], i) => { if (i) etapes.push([y + 0.065, l * 0.9, p * 0.88, 0.04, 1]); etapes.push([y + 0.03, l * 1.0, p, 0.04, 0.5], [y - 0.03, l * 1.0, p, 0.04, 0.5]); });
+      colonne(d, etapes, 16, 0.6, 0.3, 2);
+      d.ligne([0.64, 0.55, 0.42, 0.28, 0.14, 0].map(y => { const b = BOUDINS.reduce((a, c) => (Math.abs(c[0] - y) < Math.abs(a[0] - y) ? c : a)); return v3(0, y, 0.03 - b[2]); }), 1.2);
+      miroir(s => {
+        const bras = assis ? [v3(s * 0.33, 0.5, 0.05), v3(s * 0.41, 0.25, 0.02), v3(s * 0.37, 0.08, -0.14), v3(s * 0.12, 0.12, -0.38)] : [v3(s * 0.33, 0.5, 0.05), v3(s * 0.46, 0.25, 0.05), v3(s * 0.45, 0.02, 0.0), v3(s * 0.3, -0.12, -0.14)];
+        boyau(d, bras, (u, i) => mix(0.115, 0.085, u) * (i % 2 ? 1.1 : 0.88), 11, 10, 0.75, 0.25);
+      });
+      d.dans(corps, T1);
+      // Jambes et chaussures
+      const j = new Fil(), c = new Fil(), bas = assis ? -0.8 / taille : -1.5;
+      miroir(s => {
+        const x = s * 0.14;
+        boyau(j, assis ? [v3(x, 0, 0), v3(x, 0.02, -0.3), v3(x, -0.04, -0.58), v3(x, -0.35, -0.62), v3(x, bas * (taille < 1 ? 0.62 : 0.9), -0.6)] : [v3(x, 0, 0.04), v3(x, -0.7, 0.02), v3(x, -1.4, 0.04)], u => mix(0.13, 0.085, u), 8, 8, 0.45, 0.4);
+        const y = assis ? bas * (taille < 1 ? 0.66 : 1) : -1.5, z = assis ? -0.6 : 0.02;
+        boite(c, [x - 0.08, x + 0.08], [y, y + 0.13], [z - 0.24, z + 0.1], 0.8);
+      });
+      j.dans(corps, tissu(pantalon)); c.dans(corps, FER_GENS);
+
+      // Tête : même gabarit que Sixtine, traits simplifiés
+      const f = new Fil(), h = new Fil();
+      f.volume(Array.from({ length: 21 }, (_, i) => { const y = B * Math.sin((i - 10) * Math.PI / 20.02); return cercle(32, a => (a > Math.PI ? peau(cote(y) * Math.cos(a), y, -0.002) : v3(cote(y) * Math.cos(a), y, C * Math.sin(a) * Math.sqrt(1 - (y / B) ** 2))).multiplyScalar(0.99)); }));
+      f.ligne(Array.from({ length: 33 }, (_, i) => { const a = Math.PI * (0.94 + i / 32 * 1.12), y = Math.sin(a) * B; return v3(Math.cos(a) * A * serre(y) * 1.01, y * 1.02, -0.05); }), 0.95);
+      f.courbe([peau(0.034, -0.045), peau(0.034, -0.064), peau(0, -0.073), peau(-0.034, -0.064), peau(-0.034, -0.045)], 0.95, 16);
+      miroir(s => f.ligne(cercle(10, a => v3(s * 0.232, -0.005 + Math.sin(a) * 0.05, 0.01 + Math.cos(a) * 0.03)), 0.7, true));
+      f.dans(tete, FER_GENS);
+      // Cheveux : longueur selon la coupe
+      const bout = { court: 0.02, carre: -0.24, long: -0.5 }[coupe], poil = tissu(cheveux);
+      const meches = Array.from({ length: 23 }, (_, i) => {
+        const a = mix(-0.32, Math.PI + 0.32, i / 22), l = 0.243, y1 = i < 2 || i > 20 ? Math.max(bout, bout * 0.8) : bout;
+        return new THREE.CatmullRomCurve3([v3(0, 0.335, 0.02), v3(Math.cos(a) * l * 0.56, 0.3, 0.01 + Math.sin(a) * l * 0.6), v3(Math.cos(a) * l * 0.9, 0.21, 0.01 + Math.sin(a) * l * 0.92), v3(Math.cos(a) * l * 1.03, 0.08, 0.01 + Math.sin(a) * l), v3(Math.cos(a) * l * 1.06, mix(0.1, y1, 0.6), 0.01 + Math.sin(a) * l * 1.02), v3(Math.cos(a) * l * 1.02, y1, 0.02 + Math.sin(a) * l)]).getPoints(12);
+      });
+      h.nappe(meches);
+      meches.forEach(m => h.ligne(m, 0.9));
+      const frange = Array.from({ length: 11 }, (_, i) => { const x = mix(-0.2, 0.2, i / 10); return new THREE.CatmullRomCurve3([v3(x * 0.1, 0.335, 0.01), v3(x * 0.62, 0.302 - x * x * 0.4, -0.1), v3(x * 0.92, 0.235 - x * x * 0.9, -0.175), peau(x * 0.95, 0.15 + 0.02 * Math.sin(i * 2.3) - Math.abs(x) * 0.12, 0.012)]).getPoints(9); });
+      h.nappe(frange); frange.forEach(m => h.ligne(m, 0.9));
+      h.dans(tete, poil);
+      if (bonnet) {
+        const b = new Fil();
+        const an = [[0.1, 1.1], [0.17, 1.12], [0.18, 1.06], [0.27, 0.92], [0.34, 0.6], [0.375, 0.15]].map(([y, q]) => cercle(20, a => v3(Math.cos(a) * 0.245 * q, y + 0.02 * Math.sin(a) * -1, 0.0 + Math.sin(a) * 0.255 * q)));
+        b.volume(an);
+        an.forEach((k, i) => { b.ligne(k, i < 3 ? 1 : 0.6, true); if (i) k.forEach((q, n) => b.ligne([an[i - 1][n], q], i === 1 ? 0.9 : 0.4)); });
+        // Pompon
+        for (let k = 0; k < 16; k++) { const a = k * 2.4, e = Math.asin(1 - k / 8); b.ligne([v3(0, 0.42, 0), v3(Math.cos(a) * Math.cos(e) * 0.075, 0.42 + Math.sin(e) * 0.075, Math.sin(a) * Math.cos(e) * 0.075)], 1); }
+        b.dans(tete, tissu(bonnet));
+      }
+      const visage = souple(k => {
+        const q = new Fil();
+        miroir(s => {
+          const x0 = s * 0.087, y0 = 0.025, o = (dx, dy) => peau(x0 + dx, y0 + dy, 0.006), haut = mix(0.011, 0.036, k), dessous = mix(0.014, 0.026, k);
+          q.ligne(cercle(18, a => o(Math.cos(a) * 0.045, Math.sin(a) * (Math.sin(a) > 0 ? haut : dessous))), 1, true);
+          for (const r of [mix(0.011, 0.014, k), 0.005]) q.ligne(cercle(12, a => o(Math.cos(a) * r, Math.max(-dessous, Math.min(haut, Math.sin(a) * r)))), 1.2, true);
+          for (const e of [0, 0.007]) q.ligne([-1, 0, 1].map(u => peau(x0 + u * 0.052, y0 + mix(0.045, 0.092, k) + (1 - u * u) * 0.014 + e, 0.006)), 1.3);
+        });
+        q.ligne(cercle(18, a => peau(Math.cos(a) * mix(0.05, 0.04, k), -0.145 + Math.sin(a) * mix(0.004, 0.052, k), 0.006)), 1, true);
+        return q;
+      }, tete, FER_GENS);
+      let monture = null;
+      if (lunettes) {
+        monture = new THREE.Group(); tete.add(monture);
+        const l = new Fil();
+        miroir(s => { for (const r of [0.064, 0.058]) l.ligne(cercle(20, a => v3(s * 0.087 + Math.cos(a) * r, 0.02 + Math.sin(a) * r * 0.85, -0.25)), 1.3, true); l.ligne([v3(s * 0.15, 0.03, -0.25), v3(s * 0.236, 0.03, 0)], 1); });
+        l.courbe([v3(-0.024, 0.03, -0.25), v3(0, 0.038, -0.262), v3(0.024, 0.03, -0.25)], 1.2);
+        l.dans(monture, tissu(lunettes));
+      }
+      if (telephone) {
+        const p = new Fil(), t = new THREE.Group();
+        boite(p, [-0.07, 0.07], [0, 0.26], [-0.012, 0.012], 1); rect(p, [[-0.055, 0.03, 0.014], [0.055, 0.03, 0.014], [0.055, 0.23, 0.014], [-0.055, 0.23, 0.014]], 1);
+        p.dans(t, FER_ECRAN); t.position.set(0, 0.14, -0.44); t.rotation.x = -0.5; corps.add(t);
+      }
+      const oeil = v3(0, 0, 0), distrait = telephone ? [0, -0.5] : [(hasard() < 0.5 ? -1 : 1) * (0.5 + hasard() * 0.5), -0.12 * hasard()];
+      return { g, tete,
+        // k de 0 (distrait) à 1 (yeux sur `cible`, en coordonnées du monde)
+        regarde(k, cible) {
+          g.updateWorldMatrix(true, true);
+          corps.worldToLocal(oeil.copy(cible)).sub(tete.position);
+          const y = Math.max(-1.75, Math.min(1.75, Math.atan2(-oeil.x, -oeil.z))), x = Math.atan2(oeil.y, Math.hypot(oeil.x, oeil.z));
+          tete.rotation.set(mix(distrait[1], Math.max(-0.4, Math.min(0.5, x)), k), mix(distrait[0], y, k), 0);
+        },
+        surprise(k) { visage.pose(k); if (monture) { monture.position.y = -0.062 * k; monture.position.z = -0.02 * k; } }
+      };
+    };
+    {
+      // [x, z, instant où la tête se tourne, apparence]
+      const LISTE = [
+        [0.68, 2.1, 25.7, { couleur: '#ff5a5a', cheveux: '#c9a066', coupe: 'long' }], [-0.68, 2.1, 25.9, { couleur: '#4fa3ff', bonnet: '#ffffff', telephone: true }],
+        [1.16, 2.1, 26.1, { couleur: '#7be08a', cheveux: '#3f3f4a' }], [-1.16, 2.1, 26.2, { couleur: '#d58cff', coupe: 'carre', lunettes: '#ffffff' }],
+        [0.68, 1.1, 26.7, { couleur: '#ffe066', cheveux: '#54403a', telephone: true }], [-0.68, 1.1, 26.9, { couleur: '#5fe0d8', cheveux: '#b9b9b9', lunettes: '#d0d0d0' }],
+        [1.16, 1.1, 27.1, { couleur: '#ff8fc0', bonnet: '#ff8fc0', coupe: 'long' }], [-1.16, 1.1, 27.2, { couleur: '#b0c4de', cheveux: '#8a4b2a', coupe: 'carre' }],
+        [-0.68, -1.1, 27, { couleur: '#ff5a5a', taille: 0.8, bonnet: '#ffe066', enfant: true }], [0.68, -1.1, 27.2, { couleur: '#c58cff', cheveux: '#d8d8d8', coupe: 'carre', lunettes: '#ff5a5a', dame: true }],
+        [1.16, -1.1, 27.4, { couleur: '#4fa3ff', cheveux: '#54403a' }], [-1.16, -1.1, 27.55, { couleur: '#7be08a', coupe: 'long', cheveux: '#a0522d' }],
+        [0.68, -2.1, 27.7, { couleur: '#ffe066', bonnet: '#4fa3ff', telephone: true }], [-0.68, -2.1, 27.85, { couleur: '#5fe0d8', cheveux: '#3f3f4a', lunettes: '#ffffff' }],
+        [1.16, -2.1, 28, { couleur: '#ff8fc0', coupe: 'long', cheveux: '#c9a066' }], [-1.16, -2.1, 28.1, { couleur: '#ff5a5a', cheveux: '#b9b9b9' }],
+        [-0.8, 3.35, 25.1, { couleur: '#ffe066', assis: false, cheveux: '#3f3f4a', bonnet: '#ff5a5a' }], [0.72, -3.3, 28.2, { couleur: '#7be08a', assis: false, coupe: 'carre' }]
+      ];
+      for (const [x, z, tourne, { enfant, dame, ...allure }] of LISTE) {
+        const p = passager(allure);
+        p.g.position.set(x, allure.assis === false ? SOL + 1.5 * ECH : HANCHE, z);
+        p.g.rotation.y = z < 0 ? Math.PI : 0;
+        terInterieur.add(p.g);
+        PASSAGERS.push(Object.assign(p, { tourne, enfant, dame }));
+      }
+    }
+    const ENFANT = PASSAGERS.find(p => p.enfant), DAME = PASSAGERS.find(p => p.dame);
+
+    // ---------- Textes en points lumineux verts, tapés derrière un curseur en damier ----------
+    // Lignes non vides du programme, comptées à l'ouverture de la page
+    const LIGNES = `${document.querySelector('script[type=module]').textContent.split('\n').filter(l => l.trim()).length.toLocaleString('fr-FR')} lignes de code`;
+    // [texte, début, fin, caractères par seconde, seconde ligne en format portrait]
+    const TEXTES = [[`Une production FTR-IA\n${LIGNES}`, T.generique[0], T.generique[1], 60, 'FTR-IA'], ['Musique par Daft Cat', T.generique[1], T.generique[2], 40, 'Daft Cat'], ['SIXTINE', T.nom[0], T.nom[1], 7]];
+    const ecranLed = document.getElementById('led'), led = ecranLed.getContext('2d');
+    const DAMIER = Array.from({ length: 5 * POINTS_HAUT }, (_, i) => [i % 5, Math.floor(i / 5) - POINTS_HAUT]).filter(([x, y]) => (x + y + POINTS_HAUT) % 2 === 0);
+    const longueur = l => [...l].reduce((x, c) => x + enPoints(c).l + 1, -1);
+    // Écrit des lignes centrées sur x ; `y` est le bas de la dernière ; `ecrits` caractères sont visibles
+    const ecrisLed = (lignes, x, y, pas, ecrits, dpr) => {
+      let rang = 0;
+      led.beginPath();
+      lignes.forEach((ligne, n) => {
+        const x0 = x - longueur(ligne) * pas / 2, y0 = y - (lignes.length - 1 - n) * (POINTS_HAUT + 5) * pas;
+        let col = 0;
+        for (const c of ligne) {
+          if (rang > ecrits) return;
+          const g = enPoints(c);
+          for (const [a, b] of rang++ === ecrits ? DAMIER : g.points) { const X = x0 + (col + a + 0.5) * pas, Y = y0 + (b + 0.5) * pas; led.moveTo(X + pas * 0.4, Y); led.arc(X, Y, pas * 0.4, 0, Math.PI * 2); }
+          col += g.l + 1;
+        }
+        rang += n < lignes.length - 1 ? 1 : 0;
+      });
+      led.shadowColor = 'rgba(60, 255, 110, .7)';
+      led.shadowBlur = pas * 1.6 * dpr;
+      led.fillStyle = '#5dff7d';
+      led.fill();
+      led.shadowBlur = 0;
+    };
+    function dessineTextes(t) {
+      const L = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+      if (ecranLed.width !== Math.round(L * dpr) || ecranLed.height !== Math.round(H * dpr)) { ecranLed.width = Math.round(L * dpr); ecranLed.height = Math.round(H * dpr); }
+      led.setTransform(dpr, 0, 0, dpr, 0, 0);
+      led.clearRect(0, 0, L, H);
+      for (const [mot, debut, fin, cadence, suite] of TEXTES) {
+        if (t < debut || t >= fin) continue;
+        const lignes = mot.split('\n').flatMap(l => (H > L && suite && l.endsWith(' ' + suite) ? [l.slice(0, -suite.length - 1), suite] : [l]));
+        const pas = Math.min(Math.max(3.6, H * 0.0066), L * 0.92 / (Math.max(...lignes.map(longueur)) + 3));
+        let x = L / 2, y = H - Math.max(20, H * 0.07);
+        if (mot === 'SIXTINE') {
+          // Le nom se place juste sous son visage, sur fond sombre
+          camera.updateMatrixWorld();
+          const q = sixtine.tete.localToWorld(v3(0, -0.34, -0.1)).project(camera), l = longueur(mot) * pas, h = POINTS_HAUT * pas, m = 2 * pas;
+          x = Math.max(l / 2 + m * 2, Math.min(L - l / 2 - m * 2, (q.x + 1) / 2 * L)); y = Math.max(h + m * 2, Math.min(H - m * 2, (1 - q.y) / 2 * H + m * 2 + h));
+          led.fillStyle = 'rgba(0, 0, 0, .82)';
+          led.fillRect(x - l / 2 - m, y - h - m, l + m * 2, h + m * 2);
+        }
+        ecrisLed(lignes, x, y, pas, Math.floor((t - debut) * cadence), dpr);
+      }
+      dessineTitre(t, L, H, dpr);
+    }
+    function dessineTitre(t, L, H, dpr) {
+      if (t < T.titre) return;
+      const haut = ['SNOW-WARS'], sous = H > L ? ['LA GUERRE', 'DES PLACES ASSISES'] : ['LA GUERRE DES PLACES ASSISES'];
+      // Le titre jaillit de l'horizon, puis se pose
+      const large = Math.min(L, H * 16 / 9) * 0.9, k = 1 - (1 - borne(t, [T.titre, T.titre + 0.7])) ** 4, p1 = Math.min(large * 0.86 / longueur(haut[0]), H * 0.03) * mix(0.04, 1, k), p2 = Math.min(large / Math.max(...sous.map(longueur)), H * 0.0105);
+      ecrisLed(haut, L / 2, H * 0.44 + POINTS_HAUT * p1 / 2, p1, 99, dpr);
+      if (t >= T.sousTitre) ecrisLed(sous, L / 2, H * 0.68 + (sous.length - 1) * 12 * p2, p2, Math.floor((t - T.sousTitre) * 26), dpr);
+    }
+
+    // ---------- Mise en scène ----------
+    let champ = 45;
+    const plan = (de, a, t0, t1, vise, t, zoom = 1) => {
+      camera.position.lerpVectors(de, a, doux(borne(t, [t0, t1])));
+      camera.lookAt(vise);
+      camera.fov = 2 * Math.atan(Math.tan(champ * Math.PI / 360) / zoom) * 180 / Math.PI;
+      camera.updateProjectionMatrix();
+    };
+    const profondeur = (liste, pres, loin, force = 1) => { for (const m of liste) { m.uniforms.pres.value = pres; m.uniforms.loin.value = loin; m.uniforms.force.value = force; } };
+    const secoue = (t, f) => { camera.position.x += f * Math.sin(t * 61); camera.position.y += f * Math.sin(t * 47 + 1); };
+    // Distance entre le nez du TGV et la caméra : approche rapide, freinage, arrêt
+    const approche = t => 1.9 + 235 * (1 - borne(t, [0, 11.4])) ** 2.6;
+    const CADENCE = 5;
+    const tetes = v3(0, 0, 0), regard = v3(0, 0, 0), vers = v3(0, 0, 0);
+
+    function dessine(brut) {
+      const t = Number.isFinite(brut) ? Math.min(T.fin, Math.max(0, brut)) : 0;
+      const enTgv = t < T.descente[0], enDescente = !enTgv && t < T.ter[0], enMontee = t >= T.ter[0] && t < T.couloir, enWagon = t >= T.couloir && t < T.depart[0], enFenetre = t >= T.depart[0] && t < T.fuite, enFuite = t >= T.fuite;
+      tgv.visible = enTgv; flanc.visible = enDescente; ter.visible = enMontee || enWagon || enFenetre || enFuite; gare.visible = !enWagon;
+      terInterieur.visible = !enFuite; terExterieur.visible = true;
+      sixtine.visible = !enTgv && !enFuite;
+      neige.dedans = enWagon || enFenetre;
+      let etirement = 0, avance = 0;
+      ter.position.set(0, 0, 0);
+      profondeur([FER_PLEIN], 0, 1, 1);
+      vapeur(t, 1e9, 0, vers, vers, vers);
+
+      if (enTgv) {
+        const d = approche(t), v = (approche(t - 0.05) - d) / 0.05;
+        tgv.position.set(0, 0, 6 - d);
+        plan(v3(0.55, -0.35, 6), v3(0.1, -0.5, 6), 0, 11, v3(0, mix(1.1, 0.75, doux(borne(t, [6, 11]))), 6 - Math.max(6, Math.min(d, 30))), t);
+        secoue(t, 0.02 * Math.min(1, v / 14) * borne(t, [2, 7]) * (d < 90 ? 1 : 0.3));
+        // Au loin, seuls les phares se voient
+        profondeur([FER_TRAIN], d, d + 16 + d * 0.3, 1.2 * (1 - 0.97 * doux(borne(d, [30, 110]))));
+        profondeur([FER_DECOR], 4, 90, 0.9);
+        for (const h of phares) { h.scale.setScalar(mix(2.2, 34, borne(d, [3, 240]) ** 0.8) * (0.96 + 0.04 * Math.sin(t * 50))); h.material.opacity = mix(0.55, 1, borne(d, [3, 40])); }
+        vapeur(t, 10.6, T.descente[0], v3(0, -0.7, 4.2 - d + 1.2), v3(0, 0, 0.6), v3(4.4, 0.3, 0.2));
+      }
+
+      if (enDescente) {
+        // Elle paraît à la porte, descend la marche, s'arrête, puis avance
+        const ouvre = doux(borne(t, [12.5, 13.6])), pas1 = borne(t, [14.3, 15.5]), avanceQuai = Math.max(0, t - 19.1);
+        battant.position.set(0, 0, 1.08 * ouvre);
+        const x = mix(0.75, 1.3, borne(t, [13.4, 14.3])) + 0.95 * pas1 + 0.98 * avanceQuai;
+        sixtine.position.set(x, mix(0.12, 0, doux(borne(x, [1.4, 1.8]))), 0);
+        sixtine.rotation.y = -Math.PI / 2;
+        const bouge = t < 15.5 ? borne(t, [13.3, 13.6]) * (1 - borne(t, [15.3, 15.6])) : borne(t, [19.1, 19.4]);
+        sixtine.marche(t < 17 ? (t - 13.4) * CADENCE : (t - 19.1) * CADENCE, bouge);
+        sixtine.tete.rotation.set(0, t > 16 && t < 19 ? 0.25 * Math.sin((t - 16) * 1.4) * (1 - borne(t, [18, 18.6])) : 0, 0);
+        if (t < 14) plan(v3(6.4, 1.3, 1.7), v3(5.6, 1.2, 1.2), 12, 14, v3(1.5, 1.15, 0), t);
+        else if (t < 16) plan(v3(3.05, 0.3, 0.75), v3(3.1, 0.2, 0.45), 14, 16, v3(mix(1.65, 2.1, pas1), 0.27, 0), t);
+        else if (t < 19) { const k = doux(borne(t, [16, 18])); plan(v3(3.1, 0.2, 0.45), v3(3.3, 1.5, 0.22), 16, 18, v3(x, mix(0.27, 1.42, k), 0), t); }
+        else plan(v3(x + 2.9, 0.75, 1), v3(x + 3.3, 0.85, 1.1), 19, 22, v3(x, 1.02, 0), t);
+        const d = camera.position.distanceTo(vers.set(x, 1.2, 0));
+        profondeur(PILOTE, d - 0.35, d + 0.5, 1.1);
+        profondeur([FER_TRAIN], d, d + 14, 0.85);
+        profondeur([FER_DECOR], 2, 30, 0.8);
+        vapeur(t, 12.5, 18, v3(1.6, 0.2, 0), v3(0.8, 0.2, 0), v3(0.6, 0.5, 2.2));
+      }
+
+      if (enMontee) {
+        // Elle longe le quai, puis monte par la porte arrière
+        const u = borne(t, [22, 23.7]), monte = doux(borne(t, [23.5, 24.3]));
+        sixtine.position.set(mix(3, 1.95, u) - 0.9 * monte, mix(0, SOL, doux(borne(t, [23.6, 23.9]))), mix(6.6, 3.95, u));
+        sixtine.rotation.y = mix(0.38, Math.PI / 2, doux(borne(t, [23.2, 23.7])));
+        sixtine.marche((t - 22) * CADENCE, 1);
+        sixtine.tete.rotation.set(0, 0, 0);
+        const recul = camera.aspect < 1 ? 4 : 0; // écran étroit : la girouette et Sixtine tiennent ensemble
+        plan(v3(3.1, 1.15, 13.2 + recul), v3(2.8, 1.35, 11.2 + recul), 22, 24.5, v3(0.9, 1.25, 6), t);
+        const d = camera.position.distanceTo(sixtine.position);
+        profondeur(PILOTE, d - 0.4, d + 0.8, 1.1); profondeur([FER_TRAIN], 3, 17, 1.1); profondeur([FER_DECOR], 3, 60, 0.6); profondeur(GENS, 5, 14, 0.8);
+      }
+
+      if (enWagon) {
+        const z = mix(3.9, 0, borne(t, [24.6, 28.5]));
+        sixtine.position.set(0, SOL, z);
+        sixtine.rotation.y = 0;
+        const arret = borne(t, [28.3, 28.6]);
+        sixtine.marche((t - 24.5) * CADENCE, 1 - arret, doux(borne(t, [28.6, 29.2])));
+        sixtine.tete.rotation.set(0, 0, 0);
+        const gros = p => {
+          p.tete.getWorldPosition(tetes);
+          vers.copy(regard).sub(tetes).setY(0).normalize();
+          return tetes;
+        };
+        regard.set(0, 1.47, z);
+        poseGens(t);
+        sixtine.visible = !(t >= 29 && t < 33);
+        if (t < 26.6) plan(v3(0.1, 1.62, -1.5), v3(0.1, 1.58, -0.9), 24.5, 26.6, v3(0, 1.3, 2.4), t);
+        else if (t < 29) plan(v3(0.3, 1.98, z + 2.1), v3(0.26, 1.92, z + 1.9), 26.6, 29, v3(-0.05, 1.18, z - 1.8), t);
+        else if (t < 33) {
+          const p = gros(t < 31 ? ENFANT : DAME), t0 = t < 31 ? 29 : 31, lat = v3(vers.z, 0, -vers.x);
+          plan(p.clone().addScaledVector(vers, 0.98).addScaledVector(lat, 0.1).add(v3(0, 0.05, 0)), p.clone().addScaledVector(vers, 0.78).addScaledVector(lat, 0.06).add(v3(0, 0.03, 0)), t0, t0 + 2, p.clone().add(v3(0, -0.02, 0)), t);
+        } else plan(v3(0.12, 1.5, -2), v3(0.04, 1.47, -1.45), 33, 35.6, v3(0, 1.36, 0), t);
+        ecransTer[1].visible = t < 26.6 || t >= 33; // vu de dos, il boucherait l'image
+        // Les passagers au ras de l'objectif sont retirés du champ
+        const face = t >= 26.6 && t < 33 ? -1 : 1;
+        for (const p of PASSAGERS) p.g.visible = (t >= 29 && t < 33) || (p.g.position.z - camera.position.z) * face > (face > 0 ? 1.1 : 0.55);
+        const d = camera.position.distanceTo(vers.set(0, 1.4, z)), pres = t >= 29 && t < 33;
+        profondeur(PILOTE, d - 0.3, d + 0.35, 1.15);
+        profondeur(GENS, pres ? 0.6 : 0.8, pres ? 1.6 : 5.5, 1); profondeur([FER_DECOR], 0.6, pres ? 3 : 7, pres ? 0.35 : 0.5); profondeur([FER_TRAIN], 0.6, 8, 0.5);
+      }
+
+      if (!enWagon) for (const p of PASSAGERS) p.g.visible = true;
+      if (enFenetre || enFuite) {
+        const s = t < 37.1 ? 0 : 0.95 * (t - 37.1) ** 2;
+        ter.position.z = -s;
+        sixtine.position.set(0, SOL, -s);
+        sixtine.rotation.y = 0;
+        sixtine.marche(0, 0, 1);
+        sixtine.tete.rotation.set(0, -1.25 * doux(borne(t, [37.6, 38.2])), 0);
+        regard.set(0, 1.47, -s);
+        poseGens(t);
+        if (enFenetre) {
+          const k = doux(borne(t, [36, 37.2]));
+          plan(v3(5.6, 1.45, 3.4), v3(4.6, 1.45, 0.2 - s * 0.93), 36, 37.2, v3(0, 1.25, mix(3, 0, k) - s * 0.93), t);
+          if (t > 36.75 && t < 37.3) secoue(t, 0.012);
+          const d = camera.position.distanceTo(sixtine.position);
+          profondeur(PILOTE, d - 0.5, d + 0.3, 1.2); profondeur(GENS, 2.4, 6.5, 1); profondeur([FER_TRAIN], 2.5, 9, 0.75); profondeur([FER_DECOR], 2, 14, 0.6);
+        } else {
+          // Vu de l'arrière : il accélère jusqu'à disparaître
+          const u = t - T.fuite, loin = 5 + 7 * u + 55 * Math.max(0, u - 0.25) ** 3.2;
+          ter.position.z = -loin;
+          ter.visible = loin < 420;
+          plan(v3(0.9, 1.1, 8), v3(0.3, 1.5, 8), T.fuite, T.fuite + 1.6, v3(0, 1.3, -30), t);
+          etirement = doux(borne(t, [T.fuite + 0.3, T.fuite + 1.5]));
+          avance = 26 * Math.max(0, u) ** 2;
+          if (t > T.fuite + 1.5) avance = 26 * 2.25 + 78 * (u - 1.5);
+          gare.visible = t < T.titre + 0.25;
+          const f = 1 - borne(t, [T.titre - 0.4, T.titre + 0.25]);
+          profondeur([FER_TRAIN], loin, loin + 25, 1.1); profondeur([FER_DECOR], 3, 70, 0.8 * f); profondeur([FER_PLEIN], 0, 1, f);
+          for (const h of lumieresTer) h.scale.setScalar(0.9 + 3.5 * borne(loin, [10, 300]));
+        }
+      }
+      if (!enFuite) for (const h of lumieresTer) h.scale.setScalar(0.9);
+      // Portes du TER : ouvertes pendant la montée, fermées au départ
+      const ouvert = enMontee || enWagon ? 1 : 1 - doux(borne(t, [36.15, 36.8]));
+      for (const { g, s, l } of battants) g.position.set(0.05 * ouvert, 0, s * l * 0.98 * ouvert);
+
+      // Sixtine reste impassible ; elle lève un seul sourcil
+      sixtine.expression(doux(borne(t, [35, 35.25])) * (1 - borne(t, [36, 36.1])));
+      sixtine.cligne([18.4, 34.2, 38.8].some(d => t > d && t < d + 0.12));
+      // Les traits d'hyperespace pâlissent derrière le titre
+      neige.traits.material.color.setStyle('#cfe2ff').multiplyScalar(mix(0.9, 0.17, borne(t, [T.titre + 0.2, T.titre + 1.4])));
+      neige.pose(t, etirement, avance);
+      dessineTextes(t);
+      renderer.render(scene, camera);
+    }
+    // Les têtes se tournent l'une après l'autre, puis suivent Sixtine
+    function poseGens(t) {
+      for (const p of PASSAGERS) {
+        const k = doux(borne(t, [p.tourne, p.tourne + 0.45]));
+        p.regarde(k, regard);
+        const max = p.enfant ? doux(borne(t, [29.4, 29.9])) : p.dame ? doux(borne(t, [31.5, 32.1])) : 0;
+        p.surprise(Math.max(0.42 * k, max));
+      }
+    }
+
+    function dimensionne() {
+      const hauteur = innerHeight, largeur = Math.min(innerWidth, Math.round(hauteur * 16 / 9));
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(largeur, hauteur);
+      camera.aspect = largeur / hauteur;
+      // Écran étroit : on élargit le champ pour garder le sujet entier
+      const demi = Math.tan(22.5 * Math.PI / 180);
+      champ = 2 * Math.atan(Math.max(demi, demi * 0.72 / camera.aspect)) * 180 / Math.PI;
+    }
+
+    // ---------- Musique : électronique originale à 120 battements par minute, calculée par le navigateur ----------
+    const VOLUME = 0.075;
+    let audio = null, minuterie = 0;
+    function joueMusique() {
+      clearInterval(minuterie);
+      audio?.close().catch(() => {});
+      audio = null;
+      // Sans son disponible, l'animation continue en silence
+      try { composeMusique(); } catch (e) { console.warn('Musique indisponible', e); }
+    }
+    function composeMusique() {
+      if (!window.AudioContext) return;
+      const ctx = audio = new AudioContext(), t0 = ctx.currentTime + 0.05, PAS = 0.125, hz = n => 440 * 2 ** ((n - 69) / 12);
+      ctx.resume().catch(() => {});
+      const file = [], prevu = (d, f) => file.push([d, f]);
+      const gain = (v, cible) => { const g = ctx.createGain(); g.gain.value = v; g.connect(cible); return g; };
+      const filtre = (type, f, q, cible) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(cible); return b; };
+      const volume = gain(0, ctx.destination), colle = ctx.createDynamicsCompressor();
+      colle.connect(volume);
+      volume.gain.setValueAtTime(0, t0);
+      volume.gain.linearRampToValueAtTime(VOLUME, t0 + 1);
+      volume.gain.setValueAtTime(VOLUME, t0 + T.fin - 2.5);
+      volume.gain.linearRampToValueAtTime(0, t0 + T.fin - 0.1);
+      const passe = filtre('lowpass', 1400, 3, colle), grave = filtre('lowpass', 420, 3, colle), nappe = filtre('lowpass', 900, 0.5, colle), aigu = filtre('highpass', 7000, 0.5, colle), claque = filtre('bandpass', 1700, 0.8, colle), roule = filtre('lowpass', 90, 1, colle), souffle = filtre('bandpass', 900, 0.7, colle);
+      const bruit = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), grains = bruit.getChannelData(0);
+      for (let k = 0; k < grains.length; k++) grains[k] = Math.random() * 2 - 1;
+      const enveloppe = (g, a, l, force, monte, tombe) => { g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(force, a + monte); g.gain.setValueAtTime(force, Math.max(a + monte, a + l - tombe)); g.gain.linearRampToValueAtTime(0, a + l); };
+      const note = (d, l, n, force, cible, { type = 'sawtooth', monte = 0.006, tombe = l * 0.7, glisse = n } = {}) => prevu(d, () => {
+        const o = ctx.createOscillator(), g = gain(0, cible), a = t0 + d;
+        o.type = type;
+        o.frequency.setValueAtTime(hz(n), a);
+        if (glisse !== n) o.frequency.exponentialRampToValueAtTime(hz(glisse), a + l * 0.8);
+        enveloppe(g, a, l, force, monte, tombe);
+        o.connect(g); o.start(a); o.stop(a + l + 0.02);
+        o.onended = () => g.disconnect();
+      });
+      const chuinte = (d, l, force, cible, monte = 0.002) => prevu(d, () => { const o = ctx.createBufferSource(), g = gain(0, cible), a = t0 + d; o.buffer = bruit; o.loop = true; enveloppe(g, a, l, force, monte, Math.max(0.01, l - monte - 0.01)); o.connect(g); o.start(a); o.stop(a + l + 0.02); o.onended = () => g.disconnect(); });
+      const caisse = (d, force) => note(d, 0.26, 62, force, colle, { type: 'sine', monte: 0.002, tombe: 0.22, glisse: 31 });
+      const choc = d => { note(d, 1.8, 45, 0.9, colle, { type: 'sine', tombe: 1.7, glisse: 26 }); chuinte(d, 1.4, 0.25, claque); };
+      const accord = (d, l, notes, force) => notes.forEach(n => [-0.08, 0.08].forEach(e => note(d, l, n + e, force, nappe, { monte: Math.min(0.4, l / 4), tombe: Math.min(0.5, l / 3) })));
+
+      // Arrivée : grondement qui enfle, sirène grave, battement de plus en plus serré
+      roule.frequency.setValueAtTime(70, t0); roule.frequency.exponentialRampToValueAtTime(420, t0 + 9);
+      chuinte(0, 11.4, 1.6, roule, 9);
+      note(0, 11.3, 26, 0.35, grave, { monte: 7, tombe: 1, glisse: 38 });
+      [0, 4, 8].forEach((d, i) => accord(d, 4, [[38, 45, 50], [38, 46, 50], [37, 45, 52]][i], 0.07));
+      for (let d = 2; d < 11; d += d < 6 ? 1 : d < 9 ? 0.5 : 0.25) caisse(d, 0.4 + d * 0.05);
+      note(7.5, 1.3, 57, 0.22, passe, { monte: 0.05, tombe: 0.3 }); note(7.5, 1.3, 62, 0.22, passe, { monte: 0.05, tombe: 0.3 }); // avertisseur à deux tons
+      choc(11.4); chuinte(11.45, 1.2, 0.35, aigu, 0.02);
+      // Descente : porte, puis pulsation martiale
+      chuinte(12.5, 1.2, 0.3, souffle, 0.1);
+      const SOMBRE = [[38, 62, 65, 69], [34, 62, 65, 70], [31, 62, 67, 70], [33, 61, 64, 69]], CLAIR = [[38, 62, 66, 69], [43, 62, 67, 71], [40, 64, 67, 71], [45, 61, 64, 69]];
+      const boucleRythme = (de, a, accords, joue) => {
+        for (let i = 0; de + i * PAS < a - 0.01; i++) {
+          const t = de + i * PAS, x = i % 16, [b, ...n] = accords[Math.floor(i / 16) % 4], a2 = c => joue.includes(c);
+          if (a2('k') && x % 4 === 0) caisse(t, 0.85);
+          if (a2('b') && [0, 3, 6, 8, 11, 14].includes(x)) note(t, PAS * 1.4, b, 0.5, grave);
+          if (a2('p') && x % 8 === 4) chuinte(t, 0.14, 0.4, claque);
+          if (a2('h')) chuinte(t, x % 4 === 2 ? 0.09 : 0.03, x % 4 === 2 ? 0.16 : 0.06, aigu);
+          if (a2('a')) note(t, PAS * 0.9, n[[0, 1, 2, 1][i % 4]] + (x > 7 ? 12 : 0), 0.13, passe, { type: 'square' });
+          if (a2('n') && x === 0) accord(t, Math.min(2, a - t), n, 0.05);
+        }
+      };
+      boucleRythme(14, 22, SOMBRE, 'kbn'); boucleRythme(18, 22, SOMBRE, 'ha'); boucleRythme(22, 24.5, SOMBRE, 'kbhp');
+      // Regards : la musique se coupe net ; il reste une horloge et une note tenue
+      choc(24.5);
+      for (let d = 25; d < 36; d += 0.5) chuinte(d, 0.025, d % 1 ? 0.18 : 0.32, claque);
+      note(26, 10, 81, 0.035, nappe, { monte: 5, tombe: 0.4 });
+      PASSAGERS.forEach((p, i) => note(p.tourne, 0.12, 74 + (i % 5) * 2, 0.1, passe, { type: 'triangle' }));
+      note(29.4, 0.5, 60, 0.3, passe, { type: 'triangle', glisse: 72 }); note(31.5, 0.6, 72, 0.25, passe, { type: 'triangle', glisse: 65 });
+      note(35, 0.25, 86, 0.25, nappe, { type: 'triangle' });
+      // Départ : portes, secousse, montée, puis thème au titre
+      chuinte(36.15, 0.6, 0.3, souffle, 0.1); choc(36.8);
+      boucleRythme(37, 40.5, SOMBRE, 'kbh');
+      souffle.frequency.setValueAtTime(400, t0 + 38); souffle.frequency.exponentialRampToValueAtTime(6000, t0 + T.titre);
+      chuinte(38, 2.5, 0.4, souffle, 2.4);
+      note(38.5, 2, 38, 0.25, passe, { glisse: 74, monte: 1.5, tombe: 0.1 });
+      choc(T.titre);
+      boucleRythme(T.titre, T.fin, CLAIR, 'kbphan');
+      [[0, 74, 3], [3, 78, 1], [4, 81, 4], [8, 79, 2], [10, 78, 2], [12, 76, 4], [16, 83, 3], [19, 81, 1], [20, 78, 4], [24, 76, 3], [27, 78, 1], [28, 74, 8]].forEach(([d, n, l]) => [0, -12].forEach(o => note(T.titre + d * PAS, l * PAS, n + o, 0.17, passe, { tombe: 0.08 })));
+
+      file.sort((x, y) => x[0] - y[0]);
+      let suivant = 0;
+      const programme = () => {
+        while (suivant < file.length && t0 + file[suivant][0] < ctx.currentTime + 1.5) file[suivant++][1]();
+        if (suivant === file.length) clearInterval(minuterie);
+      };
+      programme();
+      minuterie = setInterval(programme, 250);
+    }
+
+    // ?t=3.2 fige l'animation à l'instant donné, pour vérifier une image.
+    const fige = new URLSearchParams(location.search).get('t');
+    let debut = null, instant = 0;
+    function boucle(maintenant) {
+      debut ??= maintenant;
+      instant = Math.min((maintenant - debut) / 1000, T.fin);
+      dessine(instant);
+      if (instant < T.fin) requestAnimationFrame(boucle);
+    }
+    addEventListener('resize', () => { dimensionne(); dessine(instant); });
+    document.getElementById('rejouer').addEventListener('click', () => {
+      const enCours = debut !== null && instant < T.fin;
+      debut = null;
+      joueMusique();
+      if (!enCours) requestAnimationFrame(boucle);
+    });
+    dimensionne();
+    const accueil = document.getElementById('accueil');
+    document.getElementById('demarrer').addEventListener('click', () => {
+      accueil.hidden = true;
+      joueMusique();
+      document.getElementById('rejouer').hidden = false;
+      requestAnimationFrame(boucle);
+    });
+    if (fige !== null) accueil.hidden = true;
+    dessine(instant = Number(fige ?? 0));
+  </script>
+</body>
+</html>
