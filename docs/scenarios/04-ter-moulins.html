@@ -18,7 +18,7 @@
   </style>
 </head>
 <body>
-  <canvas id="scene" role="img" aria-label="Sixtine, en pilote de X-wing, prend un TER bondé pour Moulins, en fil de fer"></canvas>
+  <canvas id="scene" role="img" aria-label="Sixtine, en pilote de X-wing, prend un TER bondé pour Moûtiers, en fil de fer"></canvas>
   <canvas id="led" aria-hidden="true"></canvas>
   <button id="rejouer" type="button" hidden>Rejouer</button>
   <div id="accueil"><button id="demarrer" type="button">Embarquement immédiat</button></div>
@@ -135,7 +135,8 @@
       if (lettres.has(c)) return lettres.get(c);
       const [base, accent] = c.toUpperCase().normalize('NFD'), points = [];
       (GLYPHES[base] ?? []).forEach((ligne, y) => { for (let x = 0; x < 5; x++) if (ligne >> (4 - x) & 1) points.push([x, y - POINTS_HAUT]); });
-      if (accent) points.push([2, -POINTS_HAUT - 2], [accent === '\u0300' ? 1 : 3, -POINTS_HAUT - 3]); // grave ou aigu
+      if (accent === '\u0302') points.push([1, -POINTS_HAUT - 2], [2, -POINTS_HAUT - 3], [3, -POINTS_HAUT - 2]); // circonflexe
+      else if (accent) points.push([2, -POINTS_HAUT - 2], [accent === '\u0300' ? 1 : 3, -POINTS_HAUT - 3]); // grave ou aigu
       const x0 = Math.min(...points.map(q => q[0])), g = { l: Math.max(...points.map(q => q[0])) - x0 + 1, points: points.map(([x, y]) => [x - x0, y]) };
       lettres.set(c, g);
       return g;
@@ -901,7 +902,7 @@
         // Marquages et girouette
         const ecrit = (m, x, y, h) => colle(terExterieur, m, (u, v) => tourne(face(x + (u - 0.5) * h * m.ratio, y + v * h, 0.03)));
         ecrit(LOGO_TER, 0, 0.44, 0.22); ecrit(LOGO_SNCF, 0, 0.27, 0.11); ecrit(NUMERO_TER, 0, 0.09, 0.07);
-        const p = panneau('MOULINS', 0.026, '#ffb52e', terExterieur);
+        const p = panneau('MOÛTIERS', 0.026, '#ffb52e', terExterieur);
         p.rotation.order = 'YXZ'; p.rotation.set(-0.5, d < 0 ? Math.PI : 0, 0); p.position.copy(tourne(face(0, 2.19, 0.1)));
         // Toit : avertisseurs et antenne
         for (const x of [-0.35, -0.22]) boite(f, [x - 0.04, x + 0.04], [2.86, 2.93], [d * 5.9, d * 6.25].sort((a, b) => a - b), 0.9);
@@ -911,7 +912,7 @@
       miroir(s => { for (const y of [0.74, 0.78, 0.82]) { let z = -5; for (const [a, b] of [...(s > 0 ? PORTES : []), [5, 5]]) { bleu.ligne([v3(s * 1.515, y, z), v3(s * 1.515, y, a)], 1.2); z = b; } } });
       bleu.dans(terExterieur, FER_BLEU);
       f.dans(terExterieur, FER_TRAIN);
-      const lateral = panneau('MOULINS', 0.026, '#ffb52e', terExterieur);
+      const lateral = panneau('MOÛTIERS', 0.026, '#ffb52e', terExterieur);
       lateral.position.set(1.62, 2.42, 2.55); lateral.rotation.y = Math.PI / 2;
       const marque = panneau('TER', 0.05, '#ffffff', terExterieur);
       marque.position.set(1.56, 0.28, 0); marque.rotation.y = Math.PI / 2;
@@ -952,7 +953,7 @@
       const main = sixtine.main();
       boite(i, [main.x - 0.016, main.x + 0.016], [SOL, 2.24], [main.z - 0.016, main.z + 0.016], 1.3);
       i.dans(terInterieur, FER_DECOR);
-      for (const d of [-1, 1]) { const e = panneau('MOULINS', 0.02, '#ffb52e', terInterieur); e.position.set(0, 2.08, d * 2.9); if (d > 0) e.rotation.y = Math.PI; ecransTer.push(e); }
+      for (const d of [-1, 1]) { const e = panneau('MOÛTIERS', 0.02, '#ffb52e', terInterieur); e.position.set(0, 2.08, d * 2.9); if (d > 0) e.rotation.y = Math.PI; ecransTer.push(e); }
     }
 
     // ---------- Passagers en doudounes ; origine aux hanches, regard vers -z ----------

@@ -18,7 +18,7 @@
 - Fil de fer blanc sur noir. Couleurs : combinaison orange, visière jaune, cheveux bruns, doudounes, phares, LED vertes.
 - Aucun dialogue.
 - `dessine(t)` ne dépend que de `t` : aucun état conservé d'une image à l'autre, aucun `Math.random()` dans l'image (utiliser `hasard()`).
-- Textes exacts : « CHAMBÉRY », « MOULINS », « SIXTINE », « SNOW-WARS », « LA GUERRE DES PLACES ASSISES ».
+- Textes exacts : « CHAMBÉRY », « MOÛTIERS », « SIXTINE », « SNOW-WARS », « LA GUERRE DES PLACES ASSISES ».
 
 ## Review Focus
 
@@ -78,9 +78,9 @@ Le projet n'a pas de tests. L'outil de capture reste dans le dossier temporaire 
 
 **Interfaces:**
 - Consumes : `Fil`, `souple`, `matiere`, `sixtine`.
-- Produces : `terInterieur: Group` (couloir le long de z), `terExterieur: Group` (girouette « MOULINS »), `PASSAGERS: { g: Group, tete: Group, regarde(k: number): void, surprise(k: number): void }[]`.
+- Produces : `terInterieur: Group` (couloir le long de z), `terExterieur: Group` (girouette « MOÛTIERS »), `PASSAGERS: { g: Group, tete: Group, regarde(k: number): void, surprise(k: number): void }[]`.
 
-- [ ] Modeler l'intérieur : sièges par deux de chaque côté, fenêtres, porte-bagages, barres, écran « MOULINS ».
+- [ ] Modeler l'intérieur : sièges par deux de chaque côté, fenêtres, porte-bagages, barres, écran « MOÛTIERS ».
 - [ ] Créer `passager({ couleur, taille, bonnet, cheveux, lunettes })` : doudoune à boudins horizontaux, visage simplifié, yeux, sourcils et bouche déformables.
 - [ ] Placer 12 passagers tous différents, dont un enfant et une dame à lunettes au premier plan. Toutes les places assises sont prises, deux passagers sont debout.
 - [ ] Capturer le wagon à t = 24, dans les deux formats. Attendu : wagon visiblement plein, doudounes reconnaissables, aucun corps dans un siège ou une paroi.
@@ -94,7 +94,7 @@ Le projet n'a pas de tests. L'outil de capture reste dans le dossier temporaire 
 - Consumes : `PASSAGERS`, `sixtine.marche`, `sixtine.expression`, `terInterieur`, `terExterieur`, `plan`.
 - Produces : rien pour la suite.
 
-- [ ] Animer : montée vue du quai, girouette « MOULINS » lisible (22-24.5 s) ; entrée dans le couloir, têtes qui se tournent l'une après l'autre avec 0,25 s d'écart (24.5-29 s) ; gros plan de l'enfant bouche bée (29-31 s) ; gros plan de la dame, sourcils levés et lunettes baissées (31-33 s) ; Sixtine debout, impassible, main sur la barre, tous les regards sur elle ; elle lève un seul sourcil à 35 s (33-36 s).
+- [ ] Animer : montée vue du quai, girouette « MOÛTIERS » lisible (22-24.5 s) ; entrée dans le couloir, têtes qui se tournent l'une après l'autre avec 0,25 s d'écart (24.5-29 s) ; gros plan de l'enfant bouche bée (29-31 s) ; gros plan de la dame, sourcils levés et lunettes baissées (31-33 s) ; Sixtine debout, impassible, main sur la barre, tous les regards sur elle ; elle lève un seul sourcil à 35 s (33-36 s).
 - [ ] Capturer à t = 23.5, 25, 27, 28.8, 30, 32, 34, 35.5, dans les deux formats. Attendu : à 28.8 s, toutes les têtes visent Sixtine ; à 34 s, elle se détache nettement des passagers.
 - [ ] Commit : `Snow-Wars : les passagers dévisagent Sixtine`
 

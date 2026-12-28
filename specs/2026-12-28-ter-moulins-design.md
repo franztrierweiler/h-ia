@@ -4,7 +4,7 @@
 Faire rire par le décalage : Sixtine, pilote de X-wing, voyage dans un TER bondé avec le sérieux d'une mission. Suite de « L'Étoile Noire », dont l'animation reprend les codes.
 
 ## Demandé par l'utilisateur
-- Sixtine arrive à Chambéry en TGV, puis prend le TER pour Moulins.
+- Sixtine arrive à Chambéry en TGV, puis prend le TER pour Moûtiers.
 - a) Le TGV arrive en gare, vu de face, impressionnant comme une puissante machine.
 - b) Sixtine descend, habillée en pilote de X-wing.
 - c) Elle monte dans le TER ; les autres passagers sont en doudounes et la regardent curieusement.
@@ -13,7 +13,7 @@ Faire rire par le décalage : Sixtine, pilote de X-wing, voyage dans un TER bond
 ## Déroulé (environ 45 s)
 - 0-12 s : nuit, neige, deux phares au loin ; le TGV grossit de face, en contre-plongée, jusqu'à remplir l'écran. Panneau « CHAMBÉRY ». Générique LED.
 - 12-22 s : porte, vapeur, bottes, puis Sixtine en entier (casque, visière, combinaison orange). Son nom s'affiche.
-- 22-36 s : TER « MOULINS » plein ; les têtes se tournent l'une après l'autre ; gros plans d'un enfant bouche bée et d'une dame aux sourcils levés ; Sixtine impassible.
+- 22-36 s : TER « MOÛTIERS » plein ; les têtes se tournent l'une après l'autre ; gros plans d'un enfant bouche bée et d'une dame aux sourcils levés ; Sixtine impassible.
 - 36-45 s : le TER démarre et s'éloigne ; la neige s'étire comme en hyperespace. « SNOW-WARS », puis « LA GUERRE DES PLACES ASSISES ». Fin sur le titre.
 
 ## Choix proposés et validés
@@ -31,7 +31,7 @@ Faire rire par le décalage : Sixtine, pilote de X-wing, voyage dans un TER bond
 - `docs/index.html` et les autres scénarios ne changent pas. Pas de fusion dans `main` sans demande.
 
 ## Hors périmètre
-La bataille pour les places, les dialogues, l'arrivée à Moulins.
+La bataille pour les places, les dialogues, l'arrivée à Moûtiers.
 
 ## Laissé au réalisateur
 Cadrages, durées exactes, nombre et apparence des passagers, texte du bouton, musique.
