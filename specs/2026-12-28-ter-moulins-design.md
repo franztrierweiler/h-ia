@@ -39,3 +39,5 @@ Cadrages, durées exactes, nombre et apparence des passagers, texte du bouton, m
 ## Ajout du 2026-12-28 (demande de l'utilisateur)
 - TGV plus détaillé, avec les marquages « SNCF », « TGV » et « ALSTHOM ».
 - Plan de profil de 6 s intercalé à 12 s : travelling du nez à la première voiture. Durée totale : 51 s ; la suite du déroulé est décalée de 6 s.
+- Marquages du TGV réduits de moitié. Face avant du TER redessinée.
+- Après le titre, une tête de petit chat surgit, dit « Dans vos salles dès aujourd'hui », tire la langue et s'en va ; le titre revient. Durée totale : 57,5 s.

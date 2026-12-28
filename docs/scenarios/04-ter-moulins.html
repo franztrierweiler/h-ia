@@ -30,7 +30,9 @@
     // Repères de temps, en secondes.
     // tgv : le TGV arrive de face ; descente : Sixtine sort ; ter : elle monte ; couloir : intérieur du wagon ;
     // depart : portes et secousse ; fuite : le TER file vers l'horizon ; titre et sousTitre : textes de fin
-    const T = { tgv: [0, 12], generique: [2.6, 5.2, 7.2], descente: [12, 22], nom: [17.9, 21.6], ter: [22, 36], couloir: 24.5, depart: [36, 45], fuite: 39.3, titre: 40.5, sousTitre: 42, fin: 45 };
+    const T = { tgv: [0, 12], generique: [2.6, 5.2, 7.2], descente: [12, 22], nom: [17.9, 21.6], ter: [22, 36], couloir: 24.5, depart: [36, 45], fuite: 39.3, titre: 40.5, sousTitre: 42,
+      // chat : il surgit, parle, tire la langue, puis s'en va ; le titre s'écarte pendant ce temps
+      chat: [45, 45.6], miaou: [46.2, 48.4], langue: [48.6, 49.8], sortieChat: [49.9, 50.4], fin: 51.5 };
     // Le plan de profil du TGV s'intercale à l'instant T.descente[0] : la suite du récit est retardée d'autant
     const PROFIL = 6, DUREE = T.fin + PROFIL;
 
@@ -133,7 +135,7 @@
       if (lettres.has(c)) return lettres.get(c);
       const [base, accent] = c.toUpperCase().normalize('NFD'), points = [];
       (GLYPHES[base] ?? []).forEach((ligne, y) => { for (let x = 0; x < 5; x++) if (ligne >> (4 - x) & 1) points.push([x, y - POINTS_HAUT]); });
-      if (accent) points.push([2, -POINTS_HAUT - 2], [3, -POINTS_HAUT - 3]);
+      if (accent) points.push([2, -POINTS_HAUT - 2], [accent === '\u0300' ? 1 : 3, -POINTS_HAUT - 3]); // grave ou aigu
       const x0 = Math.min(...points.map(q => q[0])), g = { l: Math.max(...points.map(q => q[0])) - x0 + 1, points: points.map(([x, y]) => [x - x0, y]) };
       lettres.set(c, g);
       return g;
@@ -263,7 +265,7 @@
 
     // ---------- Neige : flocons, puis traits d'hyperespace ----------
     const BOITE = v3(26, 13, 44), FLOCONS = Array.from({ length: 2000 }, () => [hasard(), hasard(), hasard(), 0.7 + hasard() * 0.7, hasard() * 6.28]);
-    const neige = { dedans: false };
+    const neige = { dedans: false, creux: 0 };
     {
       const g = new THREE.BufferGeometry(), h = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(FLOCONS.length * 3), 3));
@@ -279,6 +281,7 @@
           let X = c.x + reste(x * BOITE.x + 0.35 * Math.sin(t * 0.9 + f) + 0.25 * t - c.x, BOITE.x) - BOITE.x / 2;
           const Y = c.y + reste(y * BOITE.y - v * t * 1.1 - c.y, BOITE.y) - BOITE.y / 2, Z = c.z + reste(z * BOITE.z + avance - c.z, BOITE.z) - BOITE.z / 2;
           if (neige.dedans && Math.abs(X) < 1.7) X = 1e4; // pas de neige dans le wagon
+          if (neige.creux && Math.abs(X - c.x) < neige.creux && Math.abs(Y - c.y) < neige.creux) X = 1e4;
           a.setXYZ(i, X, Y, Z);
           b.setXYZ(i * 2, X, Y, Z); b.setXYZ(i * 2 + 1, X, Y, Z - etirement * (4 + v * 9));
         });
@@ -1065,11 +1068,85 @@
     }
     const ENFANT = PASSAGERS.find(p => p.enfant), DAME = PASSAGERS.find(p => p.dame);
 
+    // ---------- Petit chat du générique de fin (regard vers +z) ----------
+    const chat = new THREE.Group();
+    scene.add(chat);
+    {
+      const POIL = matiere(1, '#ffab5e'), BLANC = matiere(1), ROSE = matiere(1, '#ff86ad'), VERT = matiere(1, '#9dff8a'), RX = 1.08, RY = 0.9;
+      const S = (x, y) => 0.8 * Math.sqrt(Math.max(0, 1 - (x / RX) ** 2 - (y / RY) ** 2)) + 0.17 * Math.exp(-((x / 0.36) ** 2) - ((y + 0.32) / 0.24) ** 2);
+      const P = (x, y, e = 0.02) => v3(x, y, S(x, y) + e), f = new Fil(), b = new Fil(), r = new Fil();
+      f.volume(Array.from({ length: 27 }, (_, i) => { const y = RY * Math.sin((i - 13) * Math.PI / 26.02), l = RX * Math.sqrt(1 - (y / RY) ** 2); return cercle(44, a => { const x = Math.cos(a) * l; return v3(x, y, Math.sin(a) > 0 ? S(x, y) : 0.7 * l * Math.sin(a)); }); }));
+      // Contour en touffes, plus longues sur les joues
+      f.ligne(Array.from({ length: 121 }, (_, i) => { const a = i / 120 * Math.PI * 2, joue = Math.exp(-(((Math.sin(a) + 0.35) / 0.35) ** 2)), k = 1 + (i % 4 === 2 ? 0.035 + 0.1 * joue : 0); return v3(Math.cos(a) * RX * k, Math.sin(a) * RY * k, 0.05); }), 1.1);
+      // Petits poils sur le front et les joues
+      for (let i = 0; i < 150; i++) { const a = hasard() * 6.28, q = 0.5 + hasard() * 0.45, x = Math.cos(a) * RX * q, y = Math.sin(a) * RY * q; if (Math.hypot(Math.abs(x) - 0.4, y - 0.08) > 0.3 && Math.hypot(x, y + 0.35) > 0.42) f.ligne([P(x, y), P(x * 1.07, y * 1.07 - 0.02)], 0.4); }
+      // Rayures : front en M, joues, sommet du crâne
+      for (const x of [-0.2, 0, 0.2]) for (const e of [-0.025, 0, 0.025]) f.courbe([P(x * 0.8 + e * 0.3, 0.36), P(x + e, 0.55), P(x * 1.15 + e * 0.5, 0.78)], 1, 8);
+      miroir(s => {
+        for (const y of [-0.08, -0.26]) for (const e of [-0.02, 0.02]) f.courbe([P(s * 0.98, y + 0.05 + e), P(s * 0.86, y + e), P(s * 0.72, y + 0.02)], 0.9, 6);
+        // Oreilles et leur intérieur rose
+        const base = [v3(s * 0.94, 0.42, 0.05), v3(s * 0.3, 0.82, 0.05), v3(s * 0.62, 0.62, -0.3)], pointe = v3(s * 0.88, 1.36, 0.02);
+        for (const [a, c] of [[0, 1], [1, 2], [2, 0]]) f.triangle(base[a], base[c], pointe);
+        f.courbe([base[0], v3(s * 1.0, 0.92, 0.04), pointe], 1.2).courbe([base[1], v3(s * 0.6, 1.14, 0.04), pointe], 1.2);
+        r.ligne([v3(s * 0.85, 0.6, 0.1), v3(s * 0.85, 1.2, 0.06), v3(s * 0.47, 0.83, 0.1)], 1);
+        for (let i = 0; i < 5; i++) r.ligne([v3(s * mix(0.8, 0.52, i / 4), mix(0.62, 0.8, i / 4), 0.1), v3(s * mix(0.84, 0.7, i / 4), mix(1.02, 0.98, i / 4), 0.08)], 0.6);
+        // Moustaches et leurs racines
+        for (const [y, h] of [[-0.26, 0.1], [-0.34, -0.02], [-0.42, -0.16]]) { b.courbe([P(s * 0.3, y), v3(s * 0.85, y + h * 0.6 + 0.04, 0.9), v3(s * 1.5, y + h, 0.6)], 0.9, 10); b.ligne(cercle(6, a => P(s * 0.24 + Math.cos(a) * 0.012, y + Math.sin(a) * 0.012, 0.03)), 1, true); }
+      });
+      // Truffe et museau en ω
+      r.ligne([P(-0.09, -0.16, 0.04), P(0, -0.145, 0.05), P(0.09, -0.16, 0.04), P(0.045, -0.225, 0.05), P(0, -0.245, 0.05), P(-0.045, -0.225, 0.05)], 1.4, true).ligne([P(-0.05, -0.18, 0.05), P(0.05, -0.18, 0.05)], 1);
+      b.ligne([P(0, -0.245), P(0, -0.32)], 1);
+      miroir(s => b.courbe([P(0, -0.32), P(s * 0.08, -0.375), P(s * 0.18, -0.36), P(s * 0.25, -0.29)], 1.2, 12));
+      f.dans(chat, POIL); b.dans(chat, BLANC); r.dans(chat, ROSE);
+      // Yeux ouverts, ou fermés en arc
+      const yeux = [-1, 1].map(s => {
+        const o = new THREE.Group(), z = new THREE.Group(), q = new Fil(), v = new Fil(), w = new Fil(), x0 = s * 0.4, y0 = 0.08;
+        q.ligne(cercle(30, a => P(x0 + Math.cos(a) * 0.22, y0 + Math.sin(a) * 0.23)), 1.3, true);
+        for (const k of [0.19, 0.17]) v.ligne(cercle(28, a => P(x0 + Math.cos(a) * k, y0 + Math.sin(a) * k)), 1.2, true);
+        for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10; v.ligne([P(x0 + Math.cos(a) * 0.165, y0 + Math.sin(a) * 0.165), P(x0 + Math.cos(a) * 0.125, y0 + Math.sin(a) * 0.14)], 0.7); }
+        q.ligne(cercle(22, a => P(x0 + Math.cos(a) * 0.085, y0 + Math.sin(a) * 0.13)), 1, true).ligne(cercle(12, a => P(x0 + 0.05 + Math.cos(a) * 0.035, y0 + 0.07 + Math.sin(a) * 0.035, 0.03)), 1.5, true);
+        q.dans(o, BLANC); v.dans(o, VERT);
+        for (const e of [0, 0.02]) w.courbe([P(x0 - 0.2, y0 - 0.05 + e), P(x0, y0 + 0.1 + e), P(x0 + 0.2, y0 - 0.05 + e)], 1.4, 12);
+        w.dans(z, BLANC);
+        chat.add(o, z);
+        return { o, z };
+      });
+      const bouche = souple(k => {
+        const q = new Fil(), bas = Array.from({ length: 13 }, (_, i) => { const u = i / 6 - 1; return P(u * 0.17, -0.365 - (0.01 + 0.24 * k) * (1 - u * u), 0.03); });
+        q.ligne(bas, 1.2 * Math.min(1, 0.3 + k * 4));
+        miroir(s => q.ligne([P(s * 0.1, -0.372, 0.03), P(s * 0.085, -0.372 - 0.06 * k, 0.04), P(s * 0.065, -0.375, 0.03)], 1)); // crocs
+        return q;
+      }, chat, BLANC);
+      const langue = souple(k => {
+        const q = new Fil(), L = 0.42 * k, rangs = Array.from({ length: 25 }, (_, i) => { const u = i / 24, l = 0.105 * Math.sqrt(Math.max(0, 1 - Math.max(0, (u - 0.6) / 0.4) ** 2)) * Math.min(1, k * 3), y = -0.385 - L * u; return [-1, -0.5, 0, 0.5, 1].map(x => v3(x * l, y, S(0, -0.38) + 0.07 + 0.16 * k * Math.sin(u * 2) - 0.01 * x * x)); });
+        q.nappe(rangs);
+        q.ligne([...rangs.map(c => c[0]), ...rangs.map(c => c[4]).reverse()], 1.4, true).ligne(rangs.slice(0, 18).map(c => c[2]), 0.8);
+        return q;
+      }, chat, ROSE);
+      // Pose à l'instant t, dans le repère de la caméra ; rend la place prise à l'écran, de 0 à 1
+      chat.pose = t => {
+        const entre = borne(t, T.chat), sort = borne(t, T.sortieChat), u = t - T.chat[0];
+        chat.visible = entre > 0 && sort < 1;
+        if (!chat.visible) return 0;
+        // Il dépasse un peu sa place, puis se pose
+        const rebond = 1 - (1 - entre) ** 3 + 0.16 * Math.sin(entre * Math.PI) * entre, parle = t > T.miaou[0] && t < T.miaou[1], tire = doux(borne(t, [T.langue[0], T.langue[0] + 0.18])) * (1 - doux(borne(t, [T.langue[1] - 0.15, T.langue[1]])));
+        const y = mix(-3, -0.12, rebond) + 0.12 * Math.sin(Math.PI * borne(sort, [0, 0.35])) - 3 * sort ** 2;
+        chat.scale.setScalar(0.62);
+        chat.position.set(0, y + 0.02 * Math.sin(u * 3), -4.2).applyQuaternion(camera.quaternion).add(camera.position);
+        chat.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(parle ? 0.05 * Math.sin(u * 9) : 0, 0.12 * Math.sin(u * 1.7) * (1 - tire), 0.05 * Math.sin(u * 2.3) - 0.2 * tire + 0.03 * tire * Math.sin(u * 30))));
+        bouche.pose(parle ? 0.15 + 0.85 * Math.abs(Math.sin((t - T.miaou[0]) * 11.4)) : 0.35 * tire);
+        langue.pose(tire * (1 + 0.08 * Math.sin(u * 30))); langue.l.visible = tire > 0.02;
+        // Clignement, clin d'œil avec la langue
+        yeux.forEach(({ o, z }, i) => { const ferme = (t > 45.95 && t < 46.07) || (i === 1 && tire > 0.5); o.visible = !ferme; z.visible = ferme; });
+        return rebond * (1 - sort);
+      };
+    }
+
     // ---------- Textes en points lumineux verts, tapés derrière un curseur en damier ----------
     // Lignes non vides du programme, comptées à l'ouverture de la page
     const LIGNES = `${document.querySelector('script[type=module]').textContent.split('\n').filter(l => l.trim()).length.toLocaleString('fr-FR')} lignes de code`;
     // [texte, début, fin, caractères par seconde, seconde ligne en format portrait]
-    const TEXTES = [[`Une production FTR-IA\n${LIGNES}`, T.generique[0], T.generique[1], 60, 'FTR-IA'], ['Musique par Daft Cat', T.generique[1], T.generique[2], 40, 'Daft Cat'], ['SIXTINE', T.nom[0], T.nom[1], 7]];
+    const TEXTES = [[`Une production FTR-IA\n${LIGNES}`, T.generique[0], T.generique[1], 60, 'FTR-IA'], ['Musique par Daft Cat', T.generique[1], T.generique[2], 40, 'Daft Cat'], ['SIXTINE', T.nom[0], T.nom[1], 7], ["Dans vos salles dès aujourd'hui", T.miaou[0], T.sortieChat[0], 16, "dès aujourd'hui"]];
     const ecranLed = document.getElementById('led'), led = ecranLed.getContext('2d');
     const DAMIER = Array.from({ length: 5 * POINTS_HAUT }, (_, i) => [i % 5, Math.floor(i / 5) - POINTS_HAUT]).filter(([x, y]) => (x + y + POINTS_HAUT) % 2 === 0);
     const longueur = l => [...l].reduce((x, c) => x + enPoints(c).l + 1, -1);
@@ -1121,8 +1198,10 @@
       const haut = ['SNOW-WARS'], sous = H > L ? ['LA GUERRE', 'DES PLACES ASSISES'] : ['LA GUERRE DES PLACES ASSISES'];
       // Le titre jaillit de l'horizon, puis se pose
       const large = Math.min(L, H * 16 / 9) * 0.9, k = 1 - (1 - borne(t, [T.titre, T.titre + 0.7])) ** 4, p1 = Math.min(large * 0.86 / longueur(haut[0]), H * 0.03) * mix(0.04, 1, k), p2 = Math.min(large / Math.max(...sous.map(longueur)), H * 0.0105);
-      ecrisLed(haut, L / 2, H * 0.44 + POINTS_HAUT * p1 / 2, p1, 99, dpr);
-      if (t >= T.sousTitre) ecrisLed(sous, L / 2, H * 0.68 + (sous.length - 1) * 12 * p2, p2, Math.floor((t - T.sousTitre) * 26), dpr);
+      // Le titre monte et rapetisse pour laisser la place au chat, puis revient
+      const c = doux(borne(t, [T.chat[0] - 0.25, T.chat[0] + 0.3])) * (1 - doux(borne(t, [T.sortieChat[0] + 0.2, T.sortieChat[1] + 0.3]))), g = mix(1, 0.55, c);
+      ecrisLed(haut, L / 2, H * mix(0.44, 0.12, c) + POINTS_HAUT * p1 * g / 2, p1 * g, 99, dpr);
+      if (t >= T.sousTitre) ecrisLed(sous, L / 2, H * mix(0.68, 0.225, c) + (sous.length - 1) * 12 * p2 * g, p2 * g, Math.floor((t - T.sousTitre) * 26), dpr);
     }
 
     // ---------- Mise en scène ----------
@@ -1150,6 +1229,7 @@
       sixtine.visible = !enTgv && !enProfil && !enFuite;
       neige.dedans = enWagon || enFenetre;
       let etirement = 0, avance = 0;
+      chat.visible = false; neige.creux = 0;
       ter.position.set(0, 0, 0);
       profondeur([FER_PLEIN], 0, 1, 1);
       vapeur(t, 1e9, 0, vers, vers, vers);
@@ -1270,6 +1350,7 @@
           gare.visible = t < T.titre + 0.25;
           const f = 1 - borne(t, [T.titre - 0.4, T.titre + 0.25]);
           profondeur(TRAIN, loin, loin + 25, 1.1); profondeur([FER_DECOR], 3, 70, 0.8 * f); profondeur([FER_PLEIN], 0, 1, f);
+          neige.creux = 1.15 * chat.pose(t); // aucun trait de neige devant le chat
           for (const h of lumieresTer) h.scale.setScalar(0.9 + 3.5 * borne(loin, [10, 300]));
         }
       }
@@ -1330,7 +1411,7 @@
       colle.connect(volume);
       volume.gain.setValueAtTime(0, t0);
       volume.gain.linearRampToValueAtTime(VOLUME, t0 + 1);
-      volume.gain.setValueAtTime(VOLUME, t0 + DUREE - 2.5);
+      volume.gain.setValueAtTime(VOLUME, t0 + DUREE - 0.8);
       volume.gain.linearRampToValueAtTime(0, t0 + DUREE - 0.1);
       const passe = filtre('lowpass', 1400, 3, colle), grave = filtre('lowpass', 420, 3, colle), nappe = filtre('lowpass', 900, 0.5, colle), aigu = filtre('highpass', 7000, 0.5, colle), claque = filtre('bandpass', 1700, 0.8, colle), roule = filtre('lowpass', 90, 1, colle), souffle = filtre('bandpass', 900, 0.7, colle);
       const bruit = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), grains = bruit.getChannelData(0);
@@ -1390,7 +1471,14 @@
       chuinte(38, 2.5, 0.4, souffle, 2.4);
       note(38.5, 2, 38, 0.25, passe, { glisse: 74, monte: 1.5, tombe: 0.1 });
       choc(T.titre);
-      boucleRythme(T.titre, T.fin, CLAIR, 'kbphan');
+      boucleRythme(T.titre, T.chat[0], CLAIR, 'kbphan');
+      // Chat : bond, petite voix syllabe par syllabe, langue tirée, fuite et accord final
+      note(T.chat[0], 0.4, 62, 0.35, passe, { type: 'triangle', glisse: 86 });
+      boucleRythme(45.5, T.sortieChat[0], CLAIR, 'h');
+      [79, 81, 84, 79, 83, 81, 84, 88].forEach((n, i) => note(T.miaou[0] + i * 0.27, 0.22, n, 0.3, passe, { glisse: n + (i === 7 ? -7 : 3), monte: 0.03 }));
+      for (let i = 0; i < 16; i++) note(T.langue[0] + 0.1 + i * 0.045, 0.035, 45 - i * 0.3, 0.45, passe);
+      note(T.sortieChat[0], 0.5, 88, 0.3, passe, { type: 'triangle', glisse: 55 });
+      choc(T.sortieChat[1]); accord(T.sortieChat[1], T.fin - T.sortieChat[1], [50, 57, 62, 66, 69], 0.09);
       [[0, 74, 3], [3, 78, 1], [4, 81, 4], [8, 79, 2], [10, 78, 2], [12, 76, 4], [16, 83, 3], [19, 81, 1], [20, 78, 4], [24, 76, 3], [27, 78, 1], [28, 74, 8]].forEach(([d, n, l]) => [0, -12].forEach(o => note(T.titre + d * PAS, l * PAS, n + o, 0.17, passe, { tombe: 0.08 })));
 
       file.sort((x, y) => x[0] - y[0]);
