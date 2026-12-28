@@ -35,3 +35,7 @@ La bataille pour les places, les dialogues, l'arrivée à Moulins.
 
 ## Laissé au réalisateur
 Cadrages, durées exactes, nombre et apparence des passagers, texte du bouton, musique.
+
+## Ajout du 2026-12-28 (demande de l'utilisateur)
+- TGV plus détaillé, avec les marquages « SNCF », « TGV » et « ALSTHOM ».
+- Plan de profil de 6 s intercalé à 12 s : travelling du nez à la première voiture. Durée totale : 51 s ; la suite du déroulé est décalée de 6 s.

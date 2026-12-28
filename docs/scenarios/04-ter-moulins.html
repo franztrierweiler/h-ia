@@ -31,6 +31,8 @@
     // tgv : le TGV arrive de face ; descente : Sixtine sort ; ter : elle monte ; couloir : intérieur du wagon ;
     // depart : portes et secousse ; fuite : le TER file vers l'horizon ; titre et sousTitre : textes de fin
     const T = { tgv: [0, 12], generique: [2.6, 5.2, 7.2], descente: [12, 22], nom: [17.9, 21.6], ter: [22, 36], couloir: 24.5, depart: [36, 45], fuite: 39.3, titre: 40.5, sousTitre: 42, fin: 45 };
+    // Le plan de profil du TGV s'intercale à l'instant T.descente[0] : la suite du récit est retardée d'autant
+    const PROFIL = 6, DUREE = T.fin + PROFIL;
 
     const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
     const mix = (a, b, k) => a + (b - a) * k;
@@ -139,8 +141,8 @@
 
     // ---------- Outils de décor ----------
     const FER_DECOR = matiere(0.12), FER_TRAIN = matiere(0.22), FER_SIXTINE = matiere(0.2), FER_CHEVEUX = matiere(0.3, '#6e4a3a'), FER_COMBI = matiere(0.3, '#ff8a2b'), FER_VISIERE = matiere(0.5, '#ffc44d'),
-      FER_GENS = matiere(0.3), FER_PHARE = matiere(1, '#ffe9b0'), FER_FEU = matiere(1, '#ff4b4b'), FER_ECRAN = matiere(1, '#8fd0ff');
-    const DECOR = [FER_DECOR, FER_TRAIN], GENS = [FER_GENS, FER_ECRAN], PILOTE = [FER_SIXTINE, FER_CHEVEUX, FER_COMBI, FER_VISIERE];
+      FER_GENS = matiere(0.3), FER_PHARE = matiere(1, '#ffe9b0'), FER_LIVREE = matiere(0.4, '#ff3f6c'), FER_ECRAN = matiere(1, '#8fd0ff');
+    const TRAIN = [FER_TRAIN, FER_LIVREE], GENS = [FER_GENS, FER_ECRAN], PILOTE = [FER_SIXTINE, FER_CHEVEUX, FER_COMBI, FER_VISIERE];
     const teintes = new Map();
     const tissu = couleur => { if (!teintes.has(couleur)) { const m = matiere(0.4, couleur); teintes.set(couleur, m); GENS.push(m); } return teintes.get(couleur); };
     const miroir = f => [-1, 1].forEach(f);
@@ -188,6 +190,47 @@
       parent.add(g);
       return g;
     };
+
+    // Cadre à coins arrondis posé sur une paroi ; `pt(z, y)` rend le point de la paroi
+    const cadre = (f, pt, [z0, z1], [y0, y1], rayon = 0.1, eclat = 0.8) => {
+      const q = [];
+      for (const [z, y, a] of [[z1 - rayon, y1 - rayon, 0], [z0 + rayon, y1 - rayon, 1], [z0 + rayon, y0 + rayon, 2], [z1 - rayon, y0 + rayon, 3]]) {
+        for (let i = 0; i <= 4; i++) { const b = (a + i / 4) * Math.PI / 2; q.push([z + Math.cos(b) * rayon, y + Math.sin(b) * rayon]); }
+        // Montant vertical en plusieurs points : il suit le galbe
+        if (a === 1 || a === 3) { const [x, h] = q.at(-1), but = a === 1 ? y0 + rayon : y1 - rayon; for (let i = 1; i < 6; i++) q.push([x, mix(h, but, i / 6)]); }
+      }
+      f.ligne(q.map(([z, y]) => pt(z, y)), eclat, true);
+    };
+    // Marquage peint : texte sur fond noir, plaqué sur une surface ; `place(u, v)`, u de gauche à droite, v de bas en haut
+    const marquage = (texte, { fond = null, trait = '#ffffff', police = 'italic 900', stries = false, plaque = false } = {}) => {
+      const c = document.createElement('canvas'), x = c.getContext('2d'), corps = `${police} 200px "Arial Black", Arial, sans-serif`;
+      x.font = corps;
+      const large = x.measureText(texte).width, marge = plaque ? 60 : 24;
+      c.width = Math.ceil(large + marge * 2 + (police.startsWith('italic') ? 34 : 0)); // l'italique déborde à droite
+      c.height = plaque ? 270 : 200;
+      x.font = corps; x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
+      x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+      const y = c.height / 2 + 73;
+      if (fond) { const d = x.createLinearGradient(0, 0, c.width, 0); fond.forEach((q, i) => d.addColorStop(i / Math.max(1, fond.length - 1), q)); x.fillStyle = d; x.fillText(texte, marge, y); }
+      // Stries horizontales dans les lettres, comme un trait de vitesse
+      if (stries) { x.fillStyle = '#000'; for (let k = 0; k < c.height; k += 16) x.fillRect(0, k, c.width, 9); }
+      if (trait) { x.strokeStyle = trait; x.lineWidth = 6; x.strokeText(texte, marge, y); }
+      if (plaque) { x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(10, 10, c.width - 20, c.height - 20); x.lineWidth = 3; x.strokeRect(24, 24, c.width - 48, c.height - 48); }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      return { t, ratio: c.width / c.height };
+    };
+    const colle = (parent, { t }, place) => {
+      const g = new THREE.PlaneGeometry(1, 1, 14, 6), a = g.attributes.position;
+      for (let i = 0; i < a.count; i++) a.setXYZ(i, ...place(a.getX(i) + 0.5, a.getY(i) + 0.5).toArray());
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }));
+      m.frustumCulled = false;
+      parent.add(m);
+      return m;
+    };
+    const CARMILLON = ['#ff3b4e', '#e0218a', '#8b2fd0'];
+    const LOGO_SNCF = marquage('SNCF', { fond: CARMILLON }), LOGO_TGV = marquage('TGV', { fond: ['#dfe6ee'], stries: true }), PLAQUE_ALSTHOM = marquage('ALSTHOM', { fond: ['#ffffff'], trait: null, police: '900', plaque: true }),
+      NUMERO = marquage('384 012', { fond: ['#ffffff'], trait: null, police: '700' }), CLASSE = [1, 2].map(n => marquage(String(n), { fond: ['#ffffff'], trait: null, police: '900' }));
 
     // Halo lumineux et bouffées de vapeur
     const flou = (() => {
@@ -244,26 +287,29 @@
     }
 
     // ---------- Gare de Chambéry : quai au niveau 0, rails à -0,9 ; la voie suit z ----------
-    const RAIL = -0.9, gare = new THREE.Group();
+    const RAIL = -0.9, gare = new THREE.Group(), quaiDroit = new THREE.Group(), ballast = new THREE.Group();
+    gare.add(quaiDroit, ballast);
     scene.add(gare);
     {
       const f = new Fil();
       miroir(s => {
+        const quai = s > 0 ? quaiDroit : gare, k = new Fil();
         const bord = [[1.78, RAIL - 0.1], [1.78, 0], [9, 0]].map(([x, y]) => [v3(s * x, y, -260), v3(s * x, y, 40)]);
-        f.nappe(bord);
-        for (const x of [1.78, 1.95, 2.45]) rail(f, s * x, 0.005, x < 1.8 ? 1.3 : 0.55);
-        for (let z = -60; z < 30; z += 2) f.ligne([v3(s * 2.45, 0.005, z), v3(s * 9, 0.005, z)], 0.22);
+        k.nappe(bord);
+        for (const x of [1.78, 1.95, 2.45]) rail(k, s * x, 0.005, x < 1.8 ? 1.3 : 0.55);
+        for (let z = -60; z < 30; z += 2) k.ligne([v3(s * 2.45, 0.005, z), v3(s * 9, 0.005, z)], 0.22);
         for (const x of [0.72, 0.79]) rail(f, s * x, RAIL, 1.3);
         // Lampadaires et leurs lumières
         for (let z = -66; z < 20; z += 12) {
           const m = new Fil();
           boite(m, [s * 5.2 - 0.06, s * 5.2 + 0.06], [0, 3.7], [z - 0.06, z + 0.06], 0.7);
           boite(m, [Math.min(s * 4.3, s * 5.2), Math.max(s * 4.3, s * 5.2)], [3.7, 3.8], [z - 0.12, z + 0.12], 0.9);
-          m.dans(gare, FER_DECOR);
-          halo(gare, '#ffd9a0', 1.6).position.set(s * 4.5, 3.62, z);
+          m.dans(quai, FER_DECOR);
+          halo(quai, '#ffd9a0', 1.6).position.set(s * 4.5, 3.62, z);
         }
         // Bancs
-        for (const z of [-20, -9]) { boite(f, [Math.min(s * 5.7, s * 6.2), Math.max(s * 5.7, s * 6.2)], [0.4, 0.47], [z - 0.9, z + 0.9], 0.6); for (const e of [-0.7, 0.7]) boite(f, [Math.min(s * 5.8, s * 6.1), Math.max(s * 5.8, s * 6.1)], [0, 0.4], [z + e - 0.05, z + e + 0.05], 0.5); }
+        for (const z of [-20, -9]) { boite(k, [Math.min(s * 5.7, s * 6.2), Math.max(s * 5.7, s * 6.2)], [0.4, 0.47], [z - 0.9, z + 0.9], 0.6); for (const e of [-0.7, 0.7]) boite(k, [Math.min(s * 5.8, s * 6.1), Math.max(s * 5.8, s * 6.1)], [0, 0.4], [z + e - 0.05, z + e + 0.05], 0.5); }
+        k.dans(quai, FER_DECOR);
       });
       f.nappe([[v3(-1.78, RAIL - 0.1, -260), v3(-1.78, RAIL - 0.1, 40)], [v3(1.78, RAIL - 0.1, -260), v3(1.78, RAIL - 0.1, 40)]]);
       for (let z = -90; z < 30; z += 0.65) f.ligne([v3(-1.25, RAIL - 0.08, z), v3(1.25, RAIL - 0.08, z)], 0.35);
@@ -275,6 +321,12 @@
       }
       rail(f, 0, 4.5, 0.6);
       f.dans(gare, FER_DECOR);
+      // Vu de profil, le quai droit s'efface : on voit les roues, et la voie voisine au premier plan
+      const bal = new Fil();
+      bal.nappe([[v3(1.78, RAIL - 0.1, -80), v3(1.78, RAIL - 0.1, 30)], [v3(14, RAIL - 0.1, -80), v3(14, RAIL - 0.1, 30)]]);
+      for (const x of [3.4, 3.47, 4.85, 4.92]) rail(bal, x, RAIL, 1.2, -80, 30);
+      for (let z = -60; z < 25; z += 0.65) bal.ligne([v3(2.9, RAIL - 0.08, z), v3(5.4, RAIL - 0.08, z)], 0.4);
+      bal.dans(ballast, FER_DECOR);
       // Montagnes autour de la ville
       const m = new Fil();
       for (const [z, h, n, e] of [[-420, 95, 26, 0.75], [-340, 48, 30, 0.45]]) {
@@ -285,10 +337,11 @@
       }
       m.dans(gare, FER_PLEIN);
       // Panneau de la gare et horloge
-      const p = panneau('CHAMBÉRY', 0.055, '#ffffff', gare, FER_DECOR);
+      const p = panneau('CHAMBÉRY', 0.055, '#ffffff', quaiDroit, FER_DECOR);
       p.position.set(3.5, 2.75, -12);
-      const h = new Fil();
-      for (const x of [2.4, 4.6]) boite(h, [x - 0.04, x + 0.04], [0, 2.4], [-12.1, -12.02], 0.7);
+      const h = new Fil(), pieds = new Fil();
+      for (const x of [2.4, 4.6]) boite(pieds, [x - 0.04, x + 0.04], [0, 2.4], [-12.1, -12.02], 0.7);
+      pieds.dans(quaiDroit, FER_DECOR);
       const cadran = [0, 0.18].map(z => cercle(28, a => v3(-3.6 + Math.cos(a) * 0.5, 2.9 + Math.sin(a) * 0.5, -8 + z)));
       h.volume(cadran);
       for (const c of cadran) h.ligne(c, 1, true);
@@ -298,8 +351,9 @@
     }
 
     // ---------- TGV : nez vers +z, pointe à z = 0 ----------
-    const tgv = new THREE.Group(), phares = [];
+    const tgv = new THREE.Group(), marques = new THREE.Group(), phares = [];
     scene.add(tgv);
+    tgv.add(marques);
     {
       // [z, demi-largeur, haut, bas]
       const NEZ = [[0, 0.3, -0.2, -0.46], [-0.12, 0.6, 0, -0.6], [-0.45, 0.92, 0.3, -0.72], [-1, 1.16, 0.68, -0.76], [-1.5, 1.28, 1.08, -0.78], [-2, 1.36, 1.62, -0.78], [-2.6, 1.42, 2.3, -0.78], [-3.3, 1.45, 2.78, -0.78], [-4.4, 1.47, 3.04, -0.78], [-7.5, 1.47, 3.1, -0.78], [-60, 1.47, 3.1, -0.78]];
@@ -310,16 +364,90 @@
       const anneaux = Z.map(z => cercle(N, a => sur(z, a)));
       f.volume(anneaux);
       anneaux.forEach((c, i) => f.ligne(c, i === 0 ? 1 : 0.42, true));
-      for (let j = 0; j < N; j++) f.ligne(anneaux.map(c => c[j]), j % 9 === 0 ? 0.8 : 0.34);
+      // Le maillage s'arrête derrière la cabine : les flancs portent les détails et les marquages
+      const CABINE = Z.indexOf(-5.8) + 1;
+      for (let j = 0; j < N; j++) f.ligne((Math.sin(j / N * Math.PI * 2) > 0.8 ? anneaux : anneaux.slice(0, CABINE)).map(c => c[j]), j % 9 === 0 ? 0.8 : 0.34);
       const trace = (pts, e = 1, ferme = true) => f.ligne(pts.map(([z, a]) => sur(z, a, 0.015)), e, ferme);
       const M = Math.PI / 2;
       // Pare-brise, essuie-glace, trappe d'attelage, bandes latérales
       for (const q of [1, 0.9]) { const c = [[-1.68, 0.5], [-1.6, 0.25], [-1.58, 0], [-1.6, -0.25], [-1.68, -0.5], [-2, -0.68], [-2.35, -0.72], [-2.62, -0.6], [-2.72, -0.3], [-2.75, 0], [-2.72, 0.3], [-2.62, 0.6], [-2.35, 0.72], [-2, 0.68]]; trace(c.map(([z, a]) => [-2.17 + (z + 2.17) * q, M + a * q]), 1.4); }
       trace([[-1.62, M], [-1.8, M + 0.12], [-2.1, M + 0.3]], 1.2, false); trace([[-1.62, M - 0.1], [-1.8, M - 0.2], [-2.05, M - 0.42]], 1.2, false);
       trace([[-0.02, M], [-0.5, M + 0.1], [-1.2, M + 0.18], [-1.35, M], [-1.2, M - 0.18], [-0.5, M - 0.1]], 0.9);
+      // ---- Flancs : motrice (0 à -21,5), soufflet, puis voitures à deux niveaux ----
+      const X = (z, y) => { const [l, h, b] = sec(z), v = Math.min(1, Math.abs((y - (h + b) / 2) / ((h - b) / 2))); return l * (1 - v ** (2 / 0.62)) ** 0.31; };
+      const livree = new Fil();
+      const flancDetaille = s => {
+        const pt = (e = 0.015) => (z, y) => v3(s * (X(z, y) + e), y, z), P = pt(), Q = pt(0.03);
+        const vert = (z, y0, y1, e = 0.6) => f.ligne(Array.from({ length: 9 }, (_, i) => P(z, mix(y0, y1, i / 8))), e);
+        const horiz = (y, z0, z1, e = 0.6, g = f) => g.ligne(Array.from({ length: 5 }, (_, i) => P(mix(z0, z1, i / 4), y)), e);
+        const rond = (z, y, r, e = 1, n = 28) => f.ligne(cercle(n, a => Q(z + Math.cos(a) * r, y + Math.sin(a) * r)), e, true);
+        // Texte de hauteur h, bord avant en z, bas en y ; il se lit de gauche à droite des deux côtés
+        const ecrit = (m, z, y, h) => { const l = h * m.ratio; colle(marques, m, (u, v) => pt(0.035)(z - (s > 0 ? u : 1 - u) * l, y + v * h)); };
+
+        // Bandes de couleur et bas de caisse
+        for (const y of [0.16, 0.2, 0.28]) livree.ligne([-1.6, -2, -2.6, -3.3, -4.4, -5.8, -21.5].map(z => P(z, y)), 1.2).ligne([P(-22.1, y), P(-40.8, y)], 1.2).ligne([P(-41.4, y), P(-60, y)], 1.2);
+        for (const [a, b] of [[-3, -21.5], [-22.1, -40.8], [-41.4, -60]]) { horiz(-0.12, a, b, 0.6); horiz(2.78, a, b, 0.5); }
+
+        // Cabine : vitre latérale, porte, poignée, mains courantes, marches
+        for (const e of [0, 0.05]) f.ligne([[-2.95 - e, 1.5 + e], [-3.85 + e, 1.5 + e], [-3.85 + e, 2.2 - e], [-3.35 - e, 2.2 - e]].map(([z, y]) => P(z, y)), e ? 0.6 : 1, true);
+        cadre(f, P, [-5.35, -4.55], [-0.05, 2.25], 0.1, 1); cadre(f, P, [-5.2, -4.7], [1.4, 2.05], 0.08, 0.9);
+        f.ligne([Q(-4.68, 0.95), Q(-4.86, 0.95)], 1.3);
+        for (const z of [-4.42, -5.48]) f.ligne([P(z, 0.45), pt(0.07)(z, 0.5), pt(0.07)(z, 1.65), P(z, 1.7)], 1.2);
+        for (const y of [-0.25, -0.5]) cadre(f, Q, [-5.2, -4.7], [y - 0.05, y + 0.05], 0.02, 1);
+
+        // Marquages de la motrice
+        ecrit(LOGO_SNCF, -5.85, 0.95, 0.95);
+        ecrit(LOGO_TGV, -13.05, 0.62, 1.55);
+        ecrit(PLAQUE_ALSTHOM, -17.35, 0.98, 0.42); ecrit(NUMERO, -17.4, 0.52, 0.3);
+
+        // Grilles d'aération à lames
+        for (const [z0, z1, y0, y1, n] of [[-10.7, -9.35, 0.75, 2.35, 15], [-12.4, -11.05, 0.75, 2.35, 15], [-19.6, -17.4, 1.7, 2.35, 7]]) {
+          cadre(f, P, [z0, z1], [y0, y1], 0.06, 1); cadre(f, P, [z0 + 0.06, z1 - 0.06], [y0 + 0.06, y1 - 0.06], 0.03, 0.5);
+          for (let i = 1; i <= n; i++) horiz(mix(y0 + 0.06, y1 - 0.06, i / (n + 1)), z0 + 0.08, z1 - 0.08, 0.55);
+          for (let i = 1; i < 3; i++) vert(mix(z0, z1, i / 3), y0 + 0.06, y1 - 0.06, 0.5);
+        }
+        // Porte technique et joints de tôle
+        cadre(f, P, [-20.95, -20.2], [0.42, 2.3], 0.06, 0.8); f.ligne([Q(-20.32, 1.2), Q(-20.5, 1.2)], 1.2);
+        for (const z of [-9.1, -12.75, -17.05, -19.95]) vert(z, -0.12, 2.78, 0.4);
+        // Trappes sous la caisse
+        for (const z of [-9.3, -10.9, -12.5, -14.1]) { cadre(f, P, [z - 1.4, z], [-0.66, -0.2], 0.05, 0.6); rond(z - 0.2, -0.32, 0.03, 0.9, 8); rond(z - 1.2, -0.32, 0.03, 0.9, 8); }
+
+        // Bogies : découpe de la jupe, roues à disques, châssis, ressorts, amortisseur
+        const bogie = z => {
+          f.ligne([[z + 2.2, -0.77], [z + 1.95, -0.14], [z - 1.95, -0.14], [z - 2.2, -0.77]].map(([a, y]) => P(a, y)), 1);
+          for (const e of [1.25, -1.25]) {
+            for (const r of [0.45, 0.4, 0.2, 0.08]) f.ligne(cercle(30, a => v3(s * 1.5, RAIL + 0.45 + Math.sin(a) * r, z + e + Math.cos(a) * r)), r > 0.41 ? 1.3 : 0.8, true);
+            for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; f.ligne([0.2, 0.4].map(r => v3(s * 1.5, RAIL + 0.45 + Math.sin(a) * r, z + e + Math.cos(a) * r)), 0.5); }
+            f.ligne(Array.from({ length: 11 }, (_, i) => v3(s * 1.52, -0.42 + i * 0.024, z + e * 0.52 + (i % 2 ? 0.09 : -0.09))), 0.9);
+          }
+          f.ligne([[1.3, -0.38], [0.8, -0.34], [0.45, -0.5], [-0.45, -0.5], [-0.8, -0.34], [-1.3, -0.38], [-1.3, -0.48], [-0.75, -0.46], [-0.42, -0.62], [0.42, -0.62], [0.75, -0.46], [1.3, -0.48]].map(([a, y]) => v3(s * 1.53, y, z + a)), 1, true);
+          f.ligne([v3(s * 1.54, -0.24, z - 0.42), v3(s * 1.54, -0.24, z + 0.42)], 1).ligne([v3(s * 1.54, -0.27, z - 0.25), v3(s * 1.54, -0.21, z - 0.25), v3(s * 1.54, -0.21, z + 0.25), v3(s * 1.54, -0.27, z + 0.25)], 0.9, true);
+        };
+        for (const z of [-7.35, -18.1, -25.5, -41.1, -58]) bogie(z);
+
+        // Soufflets entre les voitures
+        for (const z0 of [-21.5, -40.8]) for (let i = 0; i <= 6; i++) vert(z0 - i * 0.1, -0.7, 3, i % 6 ? 0.5 : 1);
+        // Voitures à deux niveaux : porte, classe, baies arrondies à double cadre et rideaux
+        for (const [z0, fin, n] of [[-22.1, -40.4, 0], [-41.4, -59.5, 1]]) {
+          cadre(f, P, [z0 - 1.5, z0 - 0.45], [-0.02, 2.12], 0.1, 1); cadre(f, P, [z0 - 1.25, z0 - 0.7], [0.95, 1.85], 0.1, 0.9);
+          f.ligne([P(z0 - 0.98, 0), P(z0 - 0.98, 2.1)], 0.5);
+          ecrit(CLASSE[n], z0 - 1.65, 1.2, 0.6);
+          ecrit(LOGO_SNCF, z0 - 2.3, 1.22, 0.4);
+          for (let z = z0 - 2.4; z - 1.35 > fin; z -= 1.85) for (const [y0, y1] of [[0.42, 1.05], [1.8, 2.42]]) {
+            cadre(f, P, [z - 1.35, z], [y0, y1], 0.12, 1); cadre(f, P, [z - 1.29, z - 0.06], [y0 + 0.06, y1 - 0.06], 0.08, 0.45);
+            for (let i = 1; i < 4; i++) f.ligne([P(z - 1.35 + i * 0.07, y0 + 0.08), P(z - 1.35 + i * 0.07, y1 - 0.08)], 0.35);
+          }
+        }
+      };
+      // Logo sur le capot, ouïes sous le pare-brise, joint du capot, immatriculation
+      const surCapot = (x, z, e) => { const l = sec(z)[0], k = Math.max(-1, Math.min(1, x / l)); return sur(z, Math.acos(Math.sign(k) * Math.abs(k) ** (1 / 0.62)), e); };
+      colle(marques, LOGO_SNCF, (u, v) => surCapot((u - 0.5) * 0.98, mix(-0.62, -1.12, v), 0.025));
+      colle(marques, NUMERO, (u, v) => surCapot((u - 0.5) * 0.5, mix(-1.42, -1.5, v), 0.025));
+      for (const z of [-1.2, -1.25, -1.3]) f.ligne([-0.75, -0.6, -0.45].map(x => surCapot(x, z, 0.015)), 1).ligne([0.45, 0.6, 0.75].map(x => surCapot(x, z, 0.015)), 1);
+      f.ligne(cercle(N, a => sur(-0.45, a, 0.012)), 0.9, true);
       miroir(s => {
         const c = a => (s > 0 ? a : Math.PI - a);
-        for (const a of [0.12, -0.2]) f.ligne([-0.5, -1, -1.5, -2, -2.6, -3.3, -4.4, -5.8, -7.5, -60].map(z => sur(z, c(a), 0.015)), 1);
+        for (const a of [0.12, -0.2]) f.ligne([-0.5, -1, -1.5, -2, -2.6, -3.3, -4.4, ...(a < 0 ? [-5.8, -7.5, -60] : [])].map(z => sur(z, c(a), 0.015)), 1);
         // Phares en amande
         for (const q of [1, 0.7]) trace([[-0.5, 0.98], [-0.75, 1.16], [-1.15, 1.08], [-1.35, 0.8], [-1.05, 0.72], [-0.7, 0.78]].map(([z, a]) => [-0.9 + (z + 0.9) * q, c(0.93 + (a - 0.93) * q)]), 1);
         const lampe = sur(-0.85, c(0.94), 0.05), l = new Fil();
@@ -329,16 +457,23 @@
         h.material.depthTest = false;
         h.position.copy(lampe).add(v3(0, 0, 0.12));
         phares.push(h);
-        // Fenêtres, deux niveaux
-        for (let z = -10; z > -58; z -= 1.9) for (const [y0, y1] of [[0.35, 0.95], [1.85, 2.4]]) rect(f, [[s * 1.485, y0, z], [s * 1.485, y0, z - 1.3], [s * 1.485, y1, z - 1.3], [s * 1.485, y1, z]], 0.8);
+        flancDetaille(s);
       });
       // Jupe avant, chasse-neige et ses lames
       const jupe = [[-0.35, 0.75, -0.6], [-0.6, 0.98, -0.88]].map(([z, l, y]) => [-1, -0.5, 0, 0.5, 1].map(x => v3(x * l, y, z + 0.28 * (1 - x * x))));
       f.nappe(jupe);
       for (const l of jupe) f.ligne(l, 1);
       jupe[0].forEach((q, i) => f.ligne([q, jupe[1][i]], 0.8));
-      // Pantographe
-      f.ligne([v3(0, 3.1, -11), v3(0, 3.8, -12), v3(0, 4.45, -11)], 1).ligne([v3(-0.8, 4.45, -11), v3(0.8, 4.45, -11)], 1);
+      // Toiture : pantographe déployé sur ses isolateurs, carénages, ventilateurs
+      for (const x of [-0.45, 0.45]) for (const z of [-14.4, -15.8]) for (const y of [3.12, 3.18, 3.24]) f.ligne(cercle(10, a => v3(x + Math.cos(a) * 0.06, y, z + Math.sin(a) * 0.06)), 0.9, true);
+      f.ligne([v3(-0.5, 3.28, -14.3), v3(0.5, 3.28, -14.3), v3(0.5, 3.28, -15.9), v3(-0.5, 3.28, -15.9)], 1, true);
+      for (const x of [-0.05, 0.05]) f.ligne([v3(x * 3, 3.28, -14.6), v3(x * 2, 3.86, -16), v3(x, 4.42, -14.7)], 1.2);
+      f.ligne([v3(0, 3.28, -14.9), v3(0, 3.8, -15.95)], 0.8);
+      for (const z of [-14.55, -14.85]) f.ligne([v3(-0.95, 4.3, z), v3(-0.72, 4.45, z), v3(0.72, 4.45, z), v3(0.95, 4.3, z)], 1.2);
+      f.ligne([v3(-0.6, 4.45, -14.55), v3(-0.6, 4.45, -14.85)], 1).ligne([v3(0.6, 4.45, -14.55), v3(0.6, 4.45, -14.85)], 1);
+      for (const [z0, z1] of [[-12.6, -13.7], [-16.6, -20.4]]) boite(f, [-0.85, 0.85], [3.05, 3.24], [z1, z0], 0.8);
+      for (const z of [-17.4, -18.5, -19.6]) for (const r of [0.4, 0.12]) f.ligne(cercle(20, a => v3(Math.cos(a) * r, 3.25, z + Math.sin(a) * r)), 0.8, true);
+      livree.dans(tgv, FER_LIVREE);
       f.dans(tgv, FER_TRAIN);
     }
 
@@ -350,8 +485,23 @@
       const bande = (z0, z1, profil = PROFIL) => f.nappe(profil.map(([x, y]) => [v3(x, y, z0), v3(x, y, z1)]));
       bande(-24, -0.55); bande(0.55, 24); bande(-0.55, 0.55, PROFIL.slice(0, 2)); bande(-0.55, 0.55, PROFIL.slice(2));
       PROFIL.forEach(([x, y], i) => { if (i !== 1 && i !== 2) f.ligne([v3(x, y, -24), v3(x, y, 24)], 0.6); });
-      for (const y of [0.12, 1.45]) for (const [a, b] of [[-24, -0.55], [0.55, 24]]) f.ligne([v3(1.485, y, a), v3(1.485, y, b)], 0.8);
-      for (let z = -23; z < 24; z += 1.9) if (Math.abs(z + 0.65) > 1.7) for (const [y0, y1] of [[0.4, 1.1], [1.75, 2.35]]) for (const e of [0, 0.06]) rect(f, [[1.49, y0 + e, z + e], [1.49, y0 + e, z + 1.3 - e], [1.49, y1 - e, z + 1.3 - e], [1.49, y1 - e, z + e]], e ? 0.4 : 0.9);
+      for (const y of [0.12]) for (const [a, b] of [[-24, -0.55], [0.55, 24]]) f.ligne([v3(1.485, y, a), v3(1.485, y, b)], 0.8);
+      const paroi = (z, y) => v3(1.49 - Math.max(0, y - 2.12) * 0.08, y, z);
+      for (let z = -23; z < 24; z += 1.9) if (Math.abs(z + 0.65) > 1.7) for (const [y0, y1] of [[0.42, 1.08], [1.75, 2.38]]) {
+        cadre(f, paroi, [z, z + 1.35], [y0, y1], 0.12, 1); cadre(f, paroi, [z + 0.06, z + 1.29], [y0 + 0.06, y1 - 0.06], 0.08, 0.45);
+        for (let i = 1; i < 4; i++) f.ligne([paroi(z + i * 0.07, y0 + 0.08), paroi(z + i * 0.07, y1 - 0.08)], 0.35); // rideau
+      }
+      const bandes = new Fil();
+      for (const y of [0.18, 0.22, 0.3]) for (const [a, b] of [[-24, -0.62], [0.62, 24]]) bandes.ligne([paroi(a, y), paroi(b, y)], 1.2);
+      bandes.dans(flanc, FER_LIVREE);
+      for (const y of [1.28, 2.55]) for (const [a, b] of y < 2 ? [[-24, -2.4], [1.75, 24]] : [[-24, 24]]) f.ligne([paroi(a, y), paroi(b, y)], 0.5);
+      // Marquages à côté de la porte ; bouton, main courante et afficheur de voiture
+      const ecrit = (m, z, y, h) => colle(flanc, m, (u, v) => { const q = paroi(z - u * h * m.ratio, y + v * h); q.x += 0.012; return q; });
+      ecrit(LOGO_SNCF, -0.98, 1.5, 0.46); ecrit(CLASSE[1], -0.98, 0.98, 0.42); ecrit(PLAQUE_ALSTHOM, -0.98, 0.45, 0.24); ecrit(LOGO_TGV, 4.35, 1.33, 0.36);
+      const voiture = panneau('VOITURE 12', 0.013, '#ffb52e', flanc);
+      voiture.position.set(1.52, 1.19, -1.88); voiture.rotation.y = Math.PI / 2;
+      f.ligne([paroi(-0.74, 0.6), v3(1.56, 0.65, -0.74), v3(1.56, 1.7, -0.74), paroi(-0.74, 1.75)], 1.2);
+      for (const r of [0.05, 0.03]) f.ligne(cercle(14, a => paroi(-0.86 + Math.cos(a) * r, 1.05 + Math.sin(a) * r)), 1.2, true);
       for (const e of [0, 0.07]) rect(f, [[1.5, 0.12 - e, -0.55 - e], [1.5, 0.12 - e, 0.55 + e], [1.5, 2.12 + e, 0.55 + e], [1.5, 2.12 + e, -0.55 - e]], 1);
       // Marchepied et vestibule
       boite(f, [1.4, 1.76], [-0.04, 0.02], [-0.5, 0.5], 1);
@@ -922,11 +1072,13 @@
     const tetes = v3(0, 0, 0), regard = v3(0, 0, 0), vers = v3(0, 0, 0);
 
     function dessine(brut) {
-      const t = Number.isFinite(brut) ? Math.min(T.fin, Math.max(0, brut)) : 0;
-      const enTgv = t < T.descente[0], enDescente = !enTgv && t < T.ter[0], enMontee = t >= T.ter[0] && t < T.couloir, enWagon = t >= T.couloir && t < T.depart[0], enFenetre = t >= T.depart[0] && t < T.fuite, enFuite = t >= T.fuite;
-      tgv.visible = enTgv; flanc.visible = enDescente; ter.visible = enMontee || enWagon || enFenetre || enFuite; gare.visible = !enWagon;
+      const reel = Number.isFinite(brut) ? Math.min(DUREE, Math.max(0, brut)) : 0, enProfil = reel >= T.descente[0] && reel < T.descente[0] + PROFIL;
+      // t : temps du récit, arrêté pendant le plan de profil
+      const t = enProfil ? T.descente[0] : reel < T.descente[0] ? reel : reel - PROFIL;
+      const enTgv = t < T.descente[0], enDescente = !enTgv && !enProfil && t < T.ter[0], enMontee = t >= T.ter[0] && t < T.couloir, enWagon = t >= T.couloir && t < T.depart[0], enFenetre = t >= T.depart[0] && t < T.fuite, enFuite = t >= T.fuite;
+      tgv.visible = enTgv || enProfil; quaiDroit.visible = !enProfil; ballast.visible = enProfil; marques.visible = enProfil || t > 7; flanc.visible = enDescente; ter.visible = enMontee || enWagon || enFenetre || enFuite; gare.visible = !enWagon;
       terInterieur.visible = !enFuite; terExterieur.visible = true;
-      sixtine.visible = !enTgv && !enFuite;
+      sixtine.visible = !enTgv && !enProfil && !enFuite;
       neige.dedans = enWagon || enFenetre;
       let etirement = 0, avance = 0;
       ter.position.set(0, 0, 0);
@@ -939,10 +1091,20 @@
         plan(v3(0.55, -0.35, 6), v3(0.1, -0.5, 6), 0, 11, v3(0, mix(1.1, 0.75, doux(borne(t, [6, 11]))), 6 - Math.max(6, Math.min(d, 30))), t);
         secoue(t, 0.02 * Math.min(1, v / 14) * borne(t, [2, 7]) * (d < 90 ? 1 : 0.3));
         // Au loin, seuls les phares se voient
-        profondeur([FER_TRAIN], d, d + 16 + d * 0.3, 1.2 * (1 - 0.97 * doux(borne(d, [30, 110]))));
+        profondeur(TRAIN, d, d + 16 + d * 0.3, 1.2 * (1 - 0.97 * doux(borne(d, [30, 110]))));
         profondeur([FER_DECOR], 4, 90, 0.9);
         for (const h of phares) { h.scale.setScalar(mix(2.2, 34, borne(d, [3, 240]) ** 0.8) * (0.96 + 0.04 * Math.sin(t * 50))); h.material.opacity = mix(0.55, 1, borne(d, [3, 40])); }
         vapeur(t, 10.6, T.descente[0], v3(0, -0.7, 4.2 - d + 1.2), v3(0, 0, 0.6), v3(4.4, 0.3, 0.2));
+      }
+
+      if (enProfil) {
+        // Travelling le long du train : nez, motrice, puis première voiture
+        const u = reel - T.descente[0], k = doux(borne(u, [0, PROFIL])) * 0.45 + borne(u, [0, PROFIL]) * 0.55, z = mix(5.6, -20.5, k), nez = 6 - approche(12);
+        tgv.position.set(0, 0, nez);
+        plan(v3(7.9, 0.75, z), v3(7.9, 0.75, z), 0, 1, v3(1.4, 1.12, z - mix(3.4, 0.6, doux(borne(u, [0, 2.2])))), t);
+        profondeur(TRAIN, 6, 17, 1); profondeur([FER_DECOR], 3, 26, 0.55);
+        for (const h of phares) { h.scale.setScalar(2); h.material.opacity = 0.6; }
+        vapeur(u, 0.2, PROFIL, v3(1.9, -0.75, nez - 7), v3(0.5, 0, 0), v3(0.4, 0.2, 5));
       }
 
       if (enDescente) {
@@ -961,7 +1123,7 @@
         else plan(v3(x + 2.9, 0.75, 1), v3(x + 3.3, 0.85, 1.1), 19, 22, v3(x, 1.02, 0), t);
         const d = camera.position.distanceTo(vers.set(x, 1.2, 0));
         profondeur(PILOTE, d - 0.35, d + 0.5, 1.1);
-        profondeur([FER_TRAIN], d, d + 14, 0.85);
+        profondeur(TRAIN, d, d + 14, 0.85);
         profondeur([FER_DECOR], 2, 30, 0.8);
         vapeur(t, 12.5, 18, v3(1.6, 0.2, 0), v3(0.8, 0.2, 0), v3(0.6, 0.5, 2.2));
       }
@@ -978,7 +1140,7 @@
         const recul = camera.aspect < 1 ? 4 : 0; // écran étroit : la girouette et Sixtine tiennent ensemble
         plan(v3(3.1, 1.15, 13.2 + recul), v3(2.8, 1.35, 11.2 + recul), 22, 24.5, v3(0.9, 1.25, 6), t);
         const d = camera.position.distanceTo(sixtine.position);
-        profondeur(PILOTE, d - 0.4, d + 0.8, 1.1); profondeur([FER_TRAIN], 3, 17, 1.1); profondeur([FER_DECOR], 3, 60, 0.6); profondeur(GENS, 5, 14, 0.8);
+        profondeur(PILOTE, d - 0.4, d + 0.8, 1.1); profondeur(TRAIN, 3, 17, 1.1); profondeur([FER_DECOR], 3, 60, 0.6); profondeur(GENS, 5, 14, 0.8);
       }
 
       if (enWagon) {
@@ -1008,7 +1170,7 @@
         for (const p of PASSAGERS) p.g.visible = (t >= 29 && t < 33) || (p.g.position.z - camera.position.z) * face > (face > 0 ? 1.1 : 0.55);
         const d = camera.position.distanceTo(vers.set(0, 1.4, z)), pres = t >= 29 && t < 33;
         profondeur(PILOTE, d - 0.3, d + 0.35, 1.15);
-        profondeur(GENS, pres ? 0.6 : 0.8, pres ? 1.6 : 5.5, 1); profondeur([FER_DECOR], 0.6, pres ? 3 : 7, pres ? 0.35 : 0.5); profondeur([FER_TRAIN], 0.6, 8, 0.5);
+        profondeur(GENS, pres ? 0.6 : 0.8, pres ? 1.6 : 5.5, 1); profondeur([FER_DECOR], 0.6, pres ? 3 : 7, pres ? 0.35 : 0.5); profondeur(TRAIN, 0.6, 8, 0.5);
       }
 
       if (!enWagon) { ecransTer[1].visible = true; for (const p of PASSAGERS) p.g.visible = true; }
@@ -1026,7 +1188,7 @@
           plan(v3(5.6, 1.45, 3.4), v3(4.6, 1.45, 0.2 - s * 0.4), 36, 37.2, v3(0, 1.25, mix(3, 0, k) - s * 0.4), t);
           if (t > 36.75 && t < 37.3) secoue(t, 0.012);
           const d = camera.position.distanceTo(sixtine.position);
-          profondeur(PILOTE, d - 0.5, d + 0.3, 1.2); profondeur(GENS, 2.4, 6.5, 1); profondeur([FER_TRAIN], 2.5, 9, 0.75); profondeur([FER_DECOR], 2, 14, 0.6);
+          profondeur(PILOTE, d - 0.5, d + 0.3, 1.2); profondeur(GENS, 2.4, 6.5, 1); profondeur(TRAIN, 2.5, 9, 0.75); profondeur([FER_DECOR], 2, 14, 0.6);
         } else {
           // Vu de l'arrière : il accélère jusqu'à disparaître
           const u = t - T.fuite, loin = 5 + 7 * u + 55 * Math.max(0, u - 0.25) ** 3.2;
@@ -1038,7 +1200,7 @@
           if (t > T.fuite + 1.5) avance = 26 * 2.25 + 78 * (u - 1.5);
           gare.visible = t < T.titre + 0.25;
           const f = 1 - borne(t, [T.titre - 0.4, T.titre + 0.25]);
-          profondeur([FER_TRAIN], loin, loin + 25, 1.1); profondeur([FER_DECOR], 3, 70, 0.8 * f); profondeur([FER_PLEIN], 0, 1, f);
+          profondeur(TRAIN, loin, loin + 25, 1.1); profondeur([FER_DECOR], 3, 70, 0.8 * f); profondeur([FER_PLEIN], 0, 1, f);
           for (const h of lumieresTer) h.scale.setScalar(0.9 + 3.5 * borne(loin, [10, 300]));
         }
       }
@@ -1052,7 +1214,7 @@
       sixtine.cligne([18.4, 34.2, 38.8].some(d => t > d && t < d + 0.12));
       // Les traits d'hyperespace pâlissent derrière le titre
       neige.traits.material.color.setStyle('#cfe2ff').multiplyScalar(mix(0.9, 0.17, borne(t, [T.titre + 0.2, T.titre + 1.4])));
-      neige.pose(t, etirement, avance);
+      neige.pose(reel, etirement, avance);
       dessineTextes(t);
       renderer.render(scene, camera);
     }
@@ -1090,6 +1252,8 @@
       if (!window.AudioContext) return;
       const ctx = audio = new AudioContext(), t0 = ctx.currentTime + 0.05, PAS = 0.125, hz = n => 440 * 2 ** ((n - 69) / 12);
       ctx.resume().catch(() => {});
+      // `retard` : décalage des sons qui suivent le plan de profil
+      let retard = 0;
       const file = [], prevu = (d, f) => file.push([d, f]);
       const gain = (v, cible) => { const g = ctx.createGain(); g.gain.value = v; g.connect(cible); return g; };
       const filtre = (type, f, q, cible) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(cible); return b; };
@@ -1097,14 +1261,14 @@
       colle.connect(volume);
       volume.gain.setValueAtTime(0, t0);
       volume.gain.linearRampToValueAtTime(VOLUME, t0 + 1);
-      volume.gain.setValueAtTime(VOLUME, t0 + T.fin - 2.5);
-      volume.gain.linearRampToValueAtTime(0, t0 + T.fin - 0.1);
+      volume.gain.setValueAtTime(VOLUME, t0 + DUREE - 2.5);
+      volume.gain.linearRampToValueAtTime(0, t0 + DUREE - 0.1);
       const passe = filtre('lowpass', 1400, 3, colle), grave = filtre('lowpass', 420, 3, colle), nappe = filtre('lowpass', 900, 0.5, colle), aigu = filtre('highpass', 7000, 0.5, colle), claque = filtre('bandpass', 1700, 0.8, colle), roule = filtre('lowpass', 90, 1, colle), souffle = filtre('bandpass', 900, 0.7, colle);
       const bruit = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), grains = bruit.getChannelData(0);
       for (let k = 0; k < grains.length; k++) grains[k] = Math.random() * 2 - 1;
       const enveloppe = (g, a, l, force, monte, tombe) => { g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(force, a + monte); g.gain.setValueAtTime(force, Math.max(a + monte, a + l - tombe)); g.gain.linearRampToValueAtTime(0, a + l); };
-      const note = (d, l, n, force, cible, { type = 'sawtooth', monte = 0.006, tombe = l * 0.7, glisse = n } = {}) => prevu(d, () => {
-        const o = ctx.createOscillator(), g = gain(0, cible), a = t0 + d;
+      const note = (d, l, n, force, cible, { type = 'sawtooth', monte = 0.006, tombe = l * 0.7, glisse = n } = {}, reel = d + retard) => prevu(reel, () => {
+        const o = ctx.createOscillator(), g = gain(0, cible), a = t0 + reel;
         o.type = type;
         o.frequency.setValueAtTime(hz(n), a);
         if (glisse !== n) o.frequency.exponentialRampToValueAtTime(hz(glisse), a + l * 0.8);
@@ -1112,7 +1276,7 @@
         o.connect(g); o.start(a); o.stop(a + l + 0.02);
         o.onended = () => g.disconnect();
       });
-      const chuinte = (d, l, force, cible, monte = 0.002) => prevu(d, () => { const o = ctx.createBufferSource(), g = gain(0, cible), a = t0 + d; o.buffer = bruit; o.loop = true; enveloppe(g, a, l, force, monte, Math.max(0.01, l - monte - 0.01)); o.connect(g); o.start(a); o.stop(a + l + 0.02); o.onended = () => g.disconnect(); });
+      const chuinte = (d, l, force, cible, monte = 0.002, reel = d + retard) => prevu(reel, () => { const o = ctx.createBufferSource(), g = gain(0, cible), a = t0 + reel; o.buffer = bruit; o.loop = true; enveloppe(g, a, l, force, monte, Math.max(0.01, l - monte - 0.01)); o.connect(g); o.start(a); o.stop(a + l + 0.02); o.onended = () => g.disconnect(); });
       const caisse = (d, force) => note(d, 0.26, 62, force, colle, { type: 'sine', monte: 0.002, tombe: 0.22, glisse: 31 });
       const choc = d => { note(d, 1.8, 45, 0.9, colle, { type: 'sine', tombe: 1.7, glisse: 26 }); chuinte(d, 1.4, 0.25, claque); };
       const accord = (d, l, notes, force) => notes.forEach(n => [-0.08, 0.08].forEach(e => note(d, l, n + e, force, nappe, { monte: Math.min(0.4, l / 4), tombe: Math.min(0.5, l / 3) })));
@@ -1125,8 +1289,6 @@
       for (let d = 2; d < 11; d += d < 6 ? 1 : d < 9 ? 0.5 : 0.25) caisse(d, 0.4 + d * 0.05);
       note(7.5, 1.3, 57, 0.22, passe, { monte: 0.05, tombe: 0.3 }); note(7.5, 1.3, 62, 0.22, passe, { monte: 0.05, tombe: 0.3 }); // avertisseur à deux tons
       choc(11.4); chuinte(11.45, 1.2, 0.35, aigu, 0.02);
-      // Descente : porte, puis pulsation martiale
-      chuinte(12.5, 1.2, 0.3, souffle, 0.1);
       const SOMBRE = [[38, 62, 65, 69], [34, 62, 65, 70], [31, 62, 67, 70], [33, 61, 64, 69]], CLAIR = [[38, 62, 66, 69], [43, 62, 67, 71], [40, 64, 67, 71], [45, 61, 64, 69]];
       const boucleRythme = (de, a, accords, joue) => {
         for (let i = 0; de + i * PAS < a - 0.01; i++) {
@@ -1139,6 +1301,11 @@
           if (a2('n') && x === 0) accord(t, Math.min(2, a - t), n, 0.05);
         }
       };
+      // Profil du TGV : pulsation lourde et souffle des freins
+      boucleRythme(12, 12 + PROFIL, SOMBRE, 'kban'); chuinte(12.2, 1.6, 0.25, souffle, 0.1);
+      // Descente : porte, puis pulsation martiale
+      retard = PROFIL;
+      chuinte(12.5, 1.2, 0.3, souffle, 0.1);
       boucleRythme(14, 22, SOMBRE, 'kbn'); boucleRythme(18, 22, SOMBRE, 'ha'); boucleRythme(22, 24.5, SOMBRE, 'kbhp');
       // Regards : la musique se coupe net ; il reste une horloge et une note tenue
       choc(24.5);
@@ -1150,7 +1317,7 @@
       // Départ : portes, secousse, montée, puis thème au titre
       chuinte(36.15, 0.6, 0.3, souffle, 0.1); choc(36.8);
       boucleRythme(37, 40.5, SOMBRE, 'kbh');
-      souffle.frequency.setValueAtTime(400, t0 + 38); souffle.frequency.exponentialRampToValueAtTime(6000, t0 + T.titre);
+      souffle.frequency.setValueAtTime(400, t0 + 38 + retard); souffle.frequency.exponentialRampToValueAtTime(6000, t0 + T.titre + retard);
       chuinte(38, 2.5, 0.4, souffle, 2.4);
       note(38.5, 2, 38, 0.25, passe, { glisse: 74, monte: 1.5, tombe: 0.1 });
       choc(T.titre);
@@ -1172,13 +1339,13 @@
     let debut = null, instant = 0;
     function boucle(maintenant) {
       debut ??= maintenant;
-      instant = Math.min((maintenant - debut) / 1000, T.fin);
+      instant = Math.min((maintenant - debut) / 1000, DUREE);
       dessine(instant);
-      if (instant < T.fin) requestAnimationFrame(boucle);
+      if (instant < DUREE) requestAnimationFrame(boucle);
     }
     addEventListener('resize', () => { dimensionne(); dessine(instant); });
     document.getElementById('rejouer').addEventListener('click', () => {
-      const enCours = debut !== null && instant < T.fin;
+      const enCours = debut !== null && instant < DUREE;
       debut = null;
       joueMusique();
       if (!enCours) requestAnimationFrame(boucle);
