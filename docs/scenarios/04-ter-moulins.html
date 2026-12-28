@@ -396,9 +396,9 @@
         for (const y of [-0.25, -0.5]) cadre(f, Q, [-5.2, -4.7], [y - 0.05, y + 0.05], 0.02, 1);
 
         // Marquages de la motrice
-        ecrit(LOGO_SNCF, -5.85, 0.95, 0.95);
-        ecrit(LOGO_TGV, -13.05, 0.62, 1.55);
-        ecrit(PLAQUE_ALSTHOM, -17.35, 0.98, 0.42); ecrit(NUMERO, -17.4, 0.52, 0.3);
+        ecrit(LOGO_SNCF, -6.75, 1.25, 0.42);
+        ecrit(LOGO_TGV, -13.95, 1.05, 0.72);
+        ecrit(PLAQUE_ALSTHOM, -17.4, 1.2, 0.2); ecrit(NUMERO, -17.42, 0.98, 0.14);
 
         // Grilles d'aération à lames
         for (const [z0, z1, y0, y1, n] of [[-10.7, -9.35, 0.75, 2.35, 15], [-12.4, -11.05, 0.75, 2.35, 15], [-19.6, -17.4, 1.7, 2.35, 7]]) {
@@ -431,8 +431,8 @@
         for (const [z0, fin, n] of [[-22.1, -40.4, 0], [-41.4, -59.5, 1]]) {
           cadre(f, P, [z0 - 1.5, z0 - 0.45], [-0.02, 2.12], 0.1, 1); cadre(f, P, [z0 - 1.25, z0 - 0.7], [0.95, 1.85], 0.1, 0.9);
           f.ligne([P(z0 - 0.98, 0), P(z0 - 0.98, 2.1)], 0.5);
-          ecrit(CLASSE[n], z0 - 1.65, 1.2, 0.6);
-          ecrit(LOGO_SNCF, z0 - 2.3, 1.22, 0.4);
+          ecrit(CLASSE[n], z0 - 1.7, 1.28, 0.3);
+          ecrit(LOGO_SNCF, z0 - 2.45, 1.33, 0.2);
           for (let z = z0 - 2.4; z - 1.35 > fin; z -= 1.85) for (const [y0, y1] of [[0.42, 1.05], [1.8, 2.42]]) {
             cadre(f, P, [z - 1.35, z], [y0, y1], 0.12, 1); cadre(f, P, [z - 1.29, z - 0.06], [y0 + 0.06, y1 - 0.06], 0.08, 0.45);
             for (let i = 1; i < 4; i++) f.ligne([P(z - 1.35 + i * 0.07, y0 + 0.08), P(z - 1.35 + i * 0.07, y1 - 0.08)], 0.35);
@@ -441,8 +441,8 @@
       };
       // Logo sur le capot, ouïes sous le pare-brise, joint du capot, immatriculation
       const surCapot = (x, z, e) => { const l = sec(z)[0], k = Math.max(-1, Math.min(1, x / l)); return sur(z, Math.acos(Math.sign(k) * Math.abs(k) ** (1 / 0.62)), e); };
-      colle(marques, LOGO_SNCF, (u, v) => surCapot((u - 0.5) * 0.98, mix(-0.62, -1.12, v), 0.025));
-      colle(marques, NUMERO, (u, v) => surCapot((u - 0.5) * 0.5, mix(-1.42, -1.5, v), 0.025));
+      colle(marques, LOGO_SNCF, (u, v) => surCapot((u - 0.5) * 0.54, mix(-0.74, -1.02, v), 0.025));
+      colle(marques, NUMERO, (u, v) => surCapot((u - 0.5) * 0.3, mix(-1.43, -1.48, v), 0.025));
       for (const z of [-1.2, -1.25, -1.3]) f.ligne([-0.75, -0.6, -0.45].map(x => surCapot(x, z, 0.015)), 1).ligne([0.45, 0.6, 0.75].map(x => surCapot(x, z, 0.015)), 1);
       f.ligne(cercle(N, a => sur(-0.45, a, 0.012)), 0.9, true);
       miroir(s => {
@@ -497,9 +497,9 @@
       for (const y of [1.28, 2.55]) for (const [a, b] of y < 2 ? [[-24, -2.4], [1.75, 24]] : [[-24, 24]]) f.ligne([paroi(a, y), paroi(b, y)], 0.5);
       // Marquages à côté de la porte ; bouton, main courante et afficheur de voiture
       const ecrit = (m, z, y, h) => colle(flanc, m, (u, v) => { const q = paroi(z - u * h * m.ratio, y + v * h); q.x += 0.012; return q; });
-      ecrit(LOGO_SNCF, -0.98, 1.5, 0.46); ecrit(CLASSE[1], -0.98, 0.98, 0.42); ecrit(PLAQUE_ALSTHOM, -0.98, 0.45, 0.24); ecrit(LOGO_TGV, 4.35, 1.33, 0.36);
+      ecrit(LOGO_SNCF, -1.02, 1.52, 0.22); ecrit(CLASSE[1], -1.02, 1.08, 0.22); ecrit(PLAQUE_ALSTHOM, -1.02, 0.5, 0.12); ecrit(LOGO_TGV, 4.35, 1.34, 0.2);
       const voiture = panneau('VOITURE 12', 0.013, '#ffb52e', flanc);
-      voiture.position.set(1.52, 1.19, -1.88); voiture.rotation.y = Math.PI / 2;
+      voiture.position.set(1.52, 1.19, -1.72); voiture.rotation.y = Math.PI / 2;
       f.ligne([paroi(-0.74, 0.6), v3(1.56, 0.65, -0.74), v3(1.56, 1.7, -0.74), paroi(-0.74, 1.75)], 1.2);
       for (const r of [0.05, 0.03]) f.ligne(cercle(14, a => paroi(-0.86 + Math.cos(a) * r, 1.05 + Math.sin(a) * r)), 1.2, true);
       for (const e of [0, 0.07]) rect(f, [[1.5, 0.12 - e, -0.55 - e], [1.5, 0.12 - e, 0.55 + e], [1.5, 2.12 + e, 0.55 + e], [1.5, 2.12 + e, -0.55 - e]], 1);
